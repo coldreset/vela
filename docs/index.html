@@ -4,62 +4,209 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Vela · 界面预览</title>
-<meta name="description" content="Vela 是一个用 Rust 从零写的 Android 恢复环境。这是它的界面在浏览器里的预览：360×800 dp，11 页，中英双语。">
-<meta property="og:title" content="Vela · 界面预览">
-<meta property="og:description" content="用 Rust 从零写的 Android 恢复环境。先在浏览器里看看它长什么样。">
-<meta property="og:image" content="https://raw.githubusercontent.com/coldreset/vela/main/assets/brand/og.png">
-<meta name="twitter:card" content="summary_large_image">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Cpolygon points='50,12.5 87.5,83.3 50,64.2' fill='%233BE3A8'/%3E%3Cpolygon points='50,12.5 12.5,83.3 50,64.2' fill='%233BE3A8' opacity='.42'/%3E%3C/svg%3E">
-<link rel="stylesheet" href="preview/app.css">
+<style>
+  :root {
+    --bg: #07080b;
+    --surface: #101319;
+    --border: rgba(255,255,255,.07);
+    --text: #eef2f8;
+    --dim: #79859a;
+    --mint: #3be3a8;
+    --mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background:
+      radial-gradient(900px 500px at 80% -10%, rgba(59,227,168,.07), transparent 60%),
+      var(--bg);
+    color: var(--text);
+    font-family: -apple-system, "Segoe UI", "MiSans", "PingFang SC", "Microsoft YaHei", sans-serif;
+    padding: 48px 32px 80px;
+  }
+  header { max-width: 1500px; margin: 0 auto 40px; }
+  .kicker {
+    font-family: var(--mono); font-size: 11px; letter-spacing: 2.4px;
+    color: var(--dim); text-transform: uppercase;
+  }
+  h1 { font-size: 40px; letter-spacing: -.5px; margin: 10px 0 8px; font-weight: 650; }
+  h1 span { color: var(--mint); }
+  .lede { color: var(--dim); max-width: 760px; line-height: 1.65; font-size: 14px; margin: 0; }
+  .lede code { font-family: var(--mono); font-size: 12.5px; color: #b6c0d0; }
+  section { max-width: 1500px; margin: 0 auto; }
+  h2 {
+    font-family: var(--mono); font-size: 11px; letter-spacing: 2.2px; color: var(--dim);
+    text-transform: uppercase; margin: 48px 0 18px; font-weight: 500;
+  }
+  h2 b { color: #b6c0d0; font-weight: 500; }
+  .grid {
+    display: grid; gap: 26px;
+    grid-template-columns: repeat(auto-fill, minmax(258px, 1fr));
+  }
+  figure { margin: 0; }
+  .phone {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 26px;
+    padding: 8px;
+    box-shadow: 0 24px 60px -30px rgba(0,0,0,.9);
+  }
+  .phone img {
+    display: block; width: 100%; height: auto; border-radius: 19px;
+    image-rendering: -webkit-optimize-contrast;
+  }
+  figcaption {
+    display: flex; justify-content: space-between; align-items: baseline;
+    padding: 12px 6px 0; font-family: var(--mono); font-size: 11.5px; letter-spacing: .6px;
+  }
+  figcaption b { font-weight: 500; color: #b6c0d0; }
+  figcaption span { color: #4a5466; }
+  .sheet { margin-top: 22px; }
+  .sheet img { width: 100%; height: auto; border-radius: 18px; border: 1px solid var(--border); }
+  .note {
+    max-width: 760px; color: var(--dim); font-size: 13px; line-height: 1.7; margin: 0 0 22px;
+  }
+  .note code { font-family: var(--mono); font-size: 12px; color: #b6c0d0; }
+  footer {
+    max-width: 1500px; margin: 56px auto 0; color: #4a5466;
+    font-family: var(--mono); font-size: 11.5px; letter-spacing: .8px;
+  }
+</style>
 </head>
 <body>
 
-<header class="top">
-  <svg class="mark" viewBox="0 0 100 100" aria-hidden="true">
-    <polygon points="50,12.5 87.5,83.3 50,64.2" fill="#3BE3A8"/>
-    <polygon points="50,12.5 12.5,83.3 50,64.2" fill="#3BE3A8" opacity=".42"/>
-  </svg>
-  <span class="word">VELA</span>
-  <span class="tag">界面预览 · 360×800 dp · 11 页</span>
-  <span class="spacer"></span>
-  <span class="meta">rust · aarch64</span>
-  <a class="meta" href="https://github.com/coldreset/vela">github ↗</a>
+<header>
+  <div class="kicker">Vela · recovery ui · phase two</div>
+  <h1>帆座 <span>/</span> 把设备状态讲清楚</h1>
+  <p class="lede">
+    同一套 Rust 软件渲染器（<code>tiny-skia</code> + <code>fontdue</code>）在主机上把 360×800 dp 的页面画成 PNG，
+    上设备后改为写 framebuffer，页面代码不变。以下为渲染器逐页输出的真实图像，3× 分辨率（1080 × 2400）。
+  </p>
+  <p class="lede">
+    想看能点的版本：<a href="live/index.html" style="color:var(--mint)">互动版 →</a>
+    （同一套颜色与间距的浏览器复刻，只用来示意交互，数据是样例）。
+  </p>
 </header>
 
-<div class="layout">
+<section>
+  <h2><b>中文</b> · zh · 11 pages</h2>
+  <div class="grid">
+    <figure><div class="phone"><img src="preview/home-zh.png" alt="系统状态"></div>
+      <figcaption><b>系统状态</b><span>home</span></figcaption></figure>
+    <figure><div class="phone"><img src="preview/install-zh.png" alt="安装系统"></div>
+      <figcaption><b>安装系统</b><span>install</span></figcaption></figure>
+    <figure><div class="phone"><img src="preview/progress-zh.png" alt="正在安装"></div>
+      <figcaption><b>正在安装</b><span>progress</span></figcaption></figure>
+    <figure><div class="phone"><img src="preview/transfer-zh.png" alt="传输"></div>
+      <figcaption><b>传输</b><span>transfer</span></figcaption></figure>
+    <figure><div class="phone"><img src="preview/boot-zh.png" alt="启动管理"></div>
+      <figcaption><b>启动管理</b><span>boot</span></figcaption></figure>
+    <figure><div class="phone"><img src="preview/storage-zh.png" alt="DSU 访客"></div>
+      <figcaption><b>DSU 访客</b><span>storage</span></figcaption></figure>
+    <figure><div class="phone"><img src="preview/tools-zh.png" alt="工具箱"></div>
+      <figcaption><b>工具箱</b><span>tools</span></figcaption></figure>
+    <figure><div class="phone"><img src="preview/settings-zh.png" alt="设置"></div>
+      <figcaption><b>设置</b><span>settings</span></figcaption></figure>
+    <figure><div class="phone"><img src="preview/triage-zh.png" alt="诊断台"></div>
+      <figcaption><b>诊断台</b><span>triage</span></figcaption></figure>
+    <figure><div class="phone"><img src="preview/timeline-zh.png" alt="变更记录"></div>
+      <figcaption><b>变更记录</b><span>timeline</span></figcaption></figure>
+    <figure><div class="phone"><img src="preview/plan-zh.png" alt="写入预演"></div>
+      <figcaption><b>写入预演</b><span>plan</span></figcaption></figure>
+  </div>
+  <div class="sheet"><img src="preview/sheet-zh.png" alt="中文全页"></div>
+</section>
 
-  <aside class="rail">
-    <h2>页面</h2>
-    <ol id="rail-list"></ol>
-  </aside>
+<section>
+  <h2><b>English</b> · en · 11 pages</h2>
+  <div class="grid">
+    <figure><div class="phone"><img src="preview/home-en.png" alt="System status"></div>
+      <figcaption><b>System status</b><span>home</span></figcaption></figure>
+    <figure><div class="phone"><img src="preview/install-en.png" alt="Install system"></div>
+      <figcaption><b>Install system</b><span>install</span></figcaption></figure>
+    <figure><div class="phone"><img src="preview/progress-en.png" alt="Installing"></div>
+      <figcaption><b>Installing</b><span>progress</span></figcaption></figure>
+    <figure><div class="phone"><img src="preview/transfer-en.png" alt="Transfer"></div>
+      <figcaption><b>Transfer</b><span>transfer</span></figcaption></figure>
+    <figure><div class="phone"><img src="preview/boot-en.png" alt="Boot slots"></div>
+      <figcaption><b>Boot slots</b><span>boot</span></figcaption></figure>
+    <figure><div class="phone"><img src="preview/storage-en.png" alt="DSU guest"></div>
+      <figcaption><b>DSU guest</b><span>storage</span></figcaption></figure>
+    <figure><div class="phone"><img src="preview/tools-en.png" alt="Toolbox"></div>
+      <figcaption><b>Toolbox</b><span>tools</span></figcaption></figure>
+    <figure><div class="phone"><img src="preview/settings-en.png" alt="Settings"></div>
+      <figcaption><b>Settings</b><span>settings</span></figcaption></figure>
+    <figure><div class="phone"><img src="preview/triage-en.png" alt="Triage"></div>
+      <figcaption><b>Triage</b><span>triage</span></figcaption></figure>
+    <figure><div class="phone"><img src="preview/timeline-en.png" alt="Change ledger"></div>
+      <figcaption><b>Change ledger</b><span>timeline</span></figcaption></figure>
+    <figure><div class="phone"><img src="preview/plan-en.png" alt="Write plan"></div>
+      <figcaption><b>Write plan</b><span>plan</span></figcaption></figure>
+  </div>
+  <div class="sheet"><img src="preview/sheet-en.png" alt="English sheet"></div>
+</section>
 
-  <main class="phonewrap">
-    <div class="phone">
-      <div class="screen" id="screen"></div>
-    </div>
-    <p class="sub" style="color:var(--faint);font-family:var(--mono);font-size:10.5px;letter-spacing:1px;text-align:center">
-      点底部导航、瓦片和卡片都能走
-    </p>
-  </main>
+<section>
+  <h2><b>Motion</b> · 16 frames · 0 → 100%</h2>
+  <p class="note">
+    渲染器是确定性的：<code>--frames N</code> 把第 <code>i</code> 帧画成 <code>i / (N-1)</code> 处的真实像素状态，
+    所以动效可以在没有设备的情况下逐帧审阅。进度环、剩余时间、已写分区数都从同一个状态推导。
+  </p>
+  <div class="sheet"><img src="preview/motion-zh.png" alt="动效帧 · zh"></div>
+  <div class="sheet"><img src="preview/motion-en.png" alt="motion frames · en"></div>
+</section>
 
-  <aside class="notes">
-    <h2>这一页</h2>
-    <p class="note-title" id="note-title">系统状态 · System status</p>
-    <p id="note-body">设备主卡、四个快捷入口，以及一段实时控制台。</p>
-    <div class="hint">
-      <strong>这是预览，不是模拟器。</strong><br>
-      数据是样例，所有写入、重启、擦除都不会发生。<br><br>
-      颜色与间距直接取自
-      <code>crates/vela-core/src/tokens.rs</code>，
-      布局对齐 <code>crates/vela-ui/src/screens</code>。<br><br>
-      真机截图与固件见 <a href="https://github.com/coldreset/vela">仓库</a>。
-    </div>
-  </aside>
+<section>
+  <h2><b>Focus</b> · 音量键游标</h2>
+  <p class="note">
+    恢复环境里触摸不可靠，主交互是音量键上下移动 + 电源键确认。<code>--focus N</code> 渲染光标落在第 N 个可聚焦元素上的样子：
+    光晕 + 描边 + 轻微提亮，不动布局，是色块之外的第三层编码。
+  </p>
+  <div class="grid">
+    <figure><div class="phone"><img src="preview/focus-triage-zh.png" alt="诊断台 · 光标在第一条结论"></div>
+      <figcaption><b>诊断台 · focus 1</b><span>triage</span></figcaption></figure>
+    <figure><div class="phone"><img src="preview/focus-timeline-zh.png" alt="变更记录 · 光标在第二条改动"></div>
+      <figcaption><b>变更记录 · focus 1</b><span>timeline</span></figcaption></figure>
+    <figure><div class="phone"><img src="preview/focus-plan-zh.png" alt="写入预演 · 光标在结论卡"></div>
+      <figcaption><b>写入预演 · focus 0</b><span>plan</span></figcaption></figure>
+  </div>
+</section>
 
-</div>
+<section>
+  <h2><b>Promo</b> · 宣传片 · 37.2s · 1080 × 1920</h2>
+  <p class="note">
+    画面：<code>cargo run --release -p vela-film</code> 逐帧渲染同一套页面（字幕层、屏幕层、标注层、时间轴都在一块
+    <code>Canvas</code> 上画），ffmpeg 编码。声音：<code>tools/score.py</code> 用 numpy 合成的铺底和弦、脉冲与转场音效——
+    没有一个外部素材，也没有版权问题。镜头之间的放大是真实重渲染（不同 scale 各画一遍），不是缩放位图。
+  </p>
+  <div class="sheet"><video src="preview/vela-promo.mp4" controls playsinline preload="metadata" style="width:100%;border-radius:18px"></video></div>
+</section>
 
-<p class="footer">VELA · MIT · 先把设备状态讲清楚，再动写入。</p>
+<section>
+  <h2><b>Logo</b> · 六选一</h2>
+  <p class="note">
+    六个候选都在 0..1 单位网格上画，同一个 <code>logo::draw</code> 负责 13dp 状态栏、72dp 图标和 44dp+ 海报；
+    换一套只改 <code>logo::CURRENT</code> 一行。当前使用 <b>01 双帆</b>——网页最早那一版：亮面 + 暗面两片帆，
+    中间在船底留一个缺口，所以小尺寸下它读起来像箭头，大尺寸下才看得出是帆。
+  </p>
+  <div class="sheet"><img src="preview/logo-sheet-zh.png" alt="标志方案 · zh"></div>
+  <div class="grid">
+    <figure><div class="phone"><img src="preview/logo/logo-sail-512.png" alt="双帆"></div>
+      <figcaption><b>01 双帆 · 当前</b><span>sail</span></figcaption></figure>
+    <figure><div class="phone"><img src="preview/logo/logo-star-512.png" alt="星帆"></div>
+      <figcaption><b>02 星帆</b><span>star</span></figcaption></figure>
+    <figure><div class="phone"><img src="preview/logo/logo-fold-512.png" alt="折帆"></div>
+      <figcaption><b>03 折帆</b><span>fold</span></figcaption></figure>
+    <figure><div class="phone"><img src="preview/logo/logo-dial-512.png" alt="罗盘"></div>
+      <figcaption><b>04 罗盘</b><span>dial</span></figcaption></figure>
+    <figure><div class="phone"><img src="preview/logo/logo-vee-512.png" alt="V 帆"></div>
+      <figcaption><b>05 V 帆</b><span>vee</span></figcaption></figure>
+    <figure><div class="phone"><img src="preview/logo/logo-bow-512.png" alt="船首"></div>
+      <figcaption><b>06 船首</b><span>bow</span></figcaption></figure>
+  </div>
+</section>
 
-<script src="preview/app.js"></script>
+<footer>vela 0.1.0 · nezha · built in rust · 360 × 800 dp · rendered at 3×</footer>
+
 </body>
 </html>

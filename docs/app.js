@@ -1,576 +1,701 @@
-/* Vela web preview.
- *
- * A browser-only rendering of the recovery UI: same 360x800 dp geometry, same
- * design tokens, same page set as crates/vela-ui. It talks to nothing — every
- * number here is sample data — so it can sit in docs/ and be served by GitHub
- * Pages without a build step.
- */
+/* Vela 界面预览（浏览器复刻）
+   版式对齐 2026-12-09 真机截图（1440×3200 / 4x → 360×800 dp）。
+   所有数字都是样例：这里不会写入、重启、擦除任何东西。 */
 
-const PAGES = [
-  { id: "home",     zh: "系统状态", en: "System status", note: "设备主卡、四个快捷入口，以及一段实时控制台。" },
-  { id: "install",  zh: "安装系统", en: "Install system", note: "本地包扫描、格式与 SHA-256，按真实设备出预演。" },
-  { id: "plan",     zh: "写入预演", en: "Write plan",    note: "先看后做：逐分区写什么、能不能回滚、空间够不够。" },
-  { id: "progress", zh: "正在安装", en: "Installing",    note: "环形进度、速度、分区计数与 install.log。" },
-  { id: "transfer", zh: "传输",     en: "Transfer",      note: "下载队列、断点续传、校验通过才允许安装。" },
-  { id: "boot",     zh: "启动管理", en: "Boot systems",  note: "两个系统的真实卡片，切换要两次点击。" },
-  { id: "storage",  zh: "DSU 访客", en: "DSU guest",     note: "只读显示 DSU 状态与独立 userdata 的占用。" },
-  { id: "tools",    zh: "工具箱",   en: "Toolbox",       note: "八个瓦片，点开是各自的浮层（文件、终端、备份……）。" },
-  { id: "triage",   zh: "诊断台",   en: "Triage",        note: "只读诊断：结论、启动链、最多三条发现。" },
-  { id: "timeline", zh: "变更记录", en: "Change ledger", note: "回滚池 + 每次写入流水，最新在前。" },
-  { id: "settings", zh: "设置",     en: "Settings",      note: "语言、时区、无线网络、重启与设备只读信息。" },
-];
+(() => {
+  "use strict";
 
-const st = {
-  page: "home",
-  armed: "",
-  sheet: null,
-  toast: null,
-  sel: 1,
-  pct: 0,
-  bootNext: "a",
-  log: [
-    ["ok", "probe: /dev/block/by-name ok · 41 分区"],
-    ["ok", "slot: a (running) · b (bootable)"],
-    ["dim", "avb: 未校验 · verity: 未挂载"],
-    ["ok", "battery 68% · 36.4 °C · 充电中"],
-    ["dim", "ledger: /data/vela/ledger.log · 12 行"],
-  ],
-};
+  /* ---------- 图标 ---------- */
 
-const PKGS = [
-  { name: "dtbo_b.img", size: "8.0 KiB", fmt: "raw · 单分区", part: "dtbo_b", ok: true, sha: "97ebd40c21a4f6e3" },
-  { name: "system_b.img", size: "64.0 MiB", fmt: "raw · 单分区", part: "system_b", ok: true, sha: "4c1f0ab9de8821c7" },
-  { name: "payload.bin", size: "1.9 GiB", fmt: "payload · VABC", part: "system_b, vendor_b", ok: false, sha: "a71c88e0b40d9f52" },
-];
+  const P = {
+    home: '<path d="M3.4 10.6 12 3.6l8.6 7v9.2a.6.6 0 0 1-.6.6h-5v-5.4h-6V20h-5a.6.6 0 0 1-.6-.6z"/>',
+    install: '<path d="M12 3.8v9.4M8.2 9.6 12 13.4l3.8-3.8M4.6 16.4v2.2c0 .9.7 1.6 1.6 1.6h11.6c.9 0 1.6-.7 1.6-1.6v-2.2"/>',
+    boot: '<path d="M4.6 7.6 12 12.6l7.4-5M4.6 12.4 12 17.4l7.4-5"/>',
+    tools: '<path d="M3.2 8.2h17.6v10.2a1.4 1.4 0 0 1-1.4 1.4H4.6a1.4 1.4 0 0 1-1.4-1.4zM3.2 8.2 5.4 4.6h13.2l2.2 3.6M8.6 12.4h6.8"/>',
+    settings: '<path d="M4 7h9M17 7h3M4 17h3M11 17h9M4 12h14M20 12h.01"/><circle cx="15" cy="7" r="2.1"/><circle cx="9" cy="17" r="2.1"/>',
+    shield: '<path d="M12 3.4 5.2 6v6c0 4 2.9 7.2 6.8 8.6 3.9-1.4 6.8-4.6 6.8-8.6V6z"/><path d="M9.4 12.1l1.9 1.9 3.4-3.6"/>',
+    clock: '<circle cx="12" cy="12" r="8.2"/><path d="M12 7.6V12l3.2 2"/>',
+    wifi: '<path d="M4.2 9.4a12 12 0 0 1 15.6 0M7 12.6a8 8 0 0 1 10 0M9.8 15.8a4 4 0 0 1 4.4 0"/><circle cx="12" cy="19" r=".9" fill="currentColor" stroke="none"/>',
+    wifiOff: '<path d="M4.2 9.4a12 12 0 0 1 15.6 0M7 12.6a8 8 0 0 1 10 0M9.8 15.8a4 4 0 0 1 4.4 0"/><path d="M4 20 20 4"/>',
+    lang: '<circle cx="12" cy="12" r="8.4"/><path d="M12 3.6v16.8M4.4 8.2h15.2M4.4 15.8h15.2"/>',
+    restart: '<path d="M4.4 12a7.6 7.6 0 1 0 2.6-5.7"/><path d="M4.2 4.6v4.2h4.2"/>',
+    folder: '<path d="M3.4 7.4c0-.9.7-1.6 1.6-1.6h3.4l1.8 2h8.8c.9 0 1.6.7 1.6 1.6v8.6c0 .9-.7 1.6-1.6 1.6H5c-.9 0-1.6-.7-1.6-1.6z"/>',
+    terminal: '<path d="M4.6 5.4h14.8c.7 0 1.2.5 1.2 1.2v10.8c0 .7-.5 1.2-1.2 1.2H4.6c-.7 0-1.2-.5-1.2-1.2V6.6c0-.7.5-1.2 1.2-1.2z"/><path d="M7.4 10.2 9.8 12l-2.4 1.8M12.4 14h3.6"/>',
+    link: '<path d="M8.6 12.6a3.4 3.4 0 0 1 0-4.8l1.8-1.8a3.4 3.4 0 0 1 4.8 4.8l-.9.9M15.4 11.4a3.4 3.4 0 0 1 0 4.8l-1.8 1.8a3.4 3.4 0 0 1-4.8-4.8l.9-.9"/>',
+    usb: '<path d="M12 3.4v10.2M8.4 6.6 12 3.4l3.6 3.2"/><path d="M8.6 10.4a3.4 3.4 0 1 0 6.8 0"/><path d="M12 13.8v5.2M10 17h4"/>',
+    wrench: '<path d="M14.6 4.6a4.4 4.4 0 0 0-4.2 7.6l-6 6a1.5 1.5 0 0 0 2.1 2.1l6-6a4.4 4.4 0 0 0 5.6-6.2l-2.6 2.6-2.4-.6-.6-2.4z"/>',
+    chip: '<rect x="6.4" y="6.4" width="11.2" height="11.2" rx="2.2"/><path d="M9.6 9.6h4.8v4.8H9.6zM12 3.4v3M12 17.6v3M3.4 12h3M17.6 12h3"/>',
+    upload: '<path d="M12 20V9.4M8.2 13 12 9.2l3.8 3.8M4.6 6.6V4.4c0-.9.7-1.6 1.6-1.6h11.6c.9 0 1.6.7 1.6 1.6v2.2"/>',
+    arrow: '<path d="M4.6 12h14.2M13.4 6.6 18.8 12l-5.4 5.4"/>',
+    chev: '<path d="M9.4 6.2 15.2 12l-5.8 5.8"/>',
+    check: '<path d="M4.8 12.4 9.6 17.2 19.2 7"/>',
+    signal: '<path d="M5.4 19v-4M9.8 19v-7M14.2 19v-10M18.6 19V6"/>',
+  };
 
-/* ------------------------------------------------------------------ icons */
+  const ic = (name, cls = "") =>
+    `<svg viewBox="0 0 24 24" class="${cls}" fill="none" stroke="currentColor" stroke-width="1.6"
+      stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${P[name] || ""}</svg>`;
 
-function icon(name) {
-  const p = {
-    status: "M4 13h3l2 5 3-11 2 6h6",
-    install: "M12 4v10m0 0 4-4m-4 4-4-4M5 19h14",
-    boot: "M12 3v9m5-6a7 7 0 1 1-10 0",
-    tools: "M4 7h7v7H4zM13 13h7v7h-7z",
-    settings: "M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM12 2v3m0 14v3M2 12h3m14 0h3",
-    disk: "M4 6h16v5H4zM4 13h16v5H4zM7 8.5h.01M7 15.5h.01",
-    file: "M7 3h7l4 4v14H7zM14 3v4h4",
-    term: "M4 6h16v12H4zM7 10l3 2-3 2",
-    usb: "M12 3v10m0 0-3-2m3 2 3-2M6 17h12",
-    warn: "M12 4l9 16H3zM12 10v4m0 3h.01",
-    check: "M4 12l5 5L20 6",
-    backup: "M12 4v10m0 0 4-4m-4 4-4-4M5 19h14",
-    box: "M4 8h16v12H4zM4 8l2-4h12l2 4M10 12h4",
-    log: "M5 8h14M5 13h9M5 18h6",
-    lock: "M7 11V8a5 5 0 0 1 10 0v3M5 11h14v9H5z",
-    wrench: "M14 4a4 4 0 0 0 5 5l-9 9H6v-4z",
-    wifi: "M2 9a16 16 0 0 1 20 0M6 13a10 10 0 0 1 12 0M10 17a4 4 0 0 1 4 0",
-  }[name];
-  return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="' + p + '"/></svg>';
-}
+  const MARK = `<svg class="mark" viewBox="0 0 100 100" aria-hidden="true">
+      <polygon points="50,12.5 87.5,83.3 50,64.2" fill="#3BE3A8"/>
+      <polygon points="50,12.5 12.5,83.3 50,64.2" fill="#3BE3A8" opacity=".42"/></svg>`;
 
-/* ---------------------------------------------------------------- helpers */
+  /* ---------- 页面元数据 ---------- */
 
-const esc = (s) => String(s).replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]));
-const row = (k, v) => '<div class="row"><span class="k">' + k + '</span><span class="v">' + v + "</span></div>";
-const kv = (k, v) => '<div class="k">' + k + '</div><div class="v">' + v + "</div>";
-const head = (no, title, sub) =>
-  '<div class="pagehead"><div class="eyebrow">' + no + "</div><h1>" + title + "</h1>" +
-  (sub ? "<p>" + sub + "</p>" : "") + "</div>";
-
-/* ----------------------------------------------------------------- pages */
-
-const SCREENS = {
-  home() {
-    const quick = [
-      ["install", "安装系统", "dtbo_b.img 已选 · 8 KiB", "install"],
-      ["boot", "启动管理", "A 槽运行中 · DSU 未装", "boot"],
-      ["backup", "备份与恢复", "/data 可用 · 2 个备份", "backup"],
-      ["term", "终端", "shell 已找到 · 只读", "terminal"],
-    ];
-    return (
-      head("01 / SYSTEM", "系统状态", "小米 11 Pro · mars · A 槽运行中") +
-      '<div class="card">' +
-        '<div class="label">设备</div>' +
-        '<div class="kv">' +
-          kv("型号", "Mi 11 Pro") + kv("SOC", "SM8350") + kv("固件", "V14.0.6") +
-          kv("槽位", "a · 运行中") + kv("电量", "68% · 充电中") + kv("温度", "36.4 °C") +
-          kv("存储", "41.2 GiB 空闲") +
-        "</div>" +
-      "</div>" +
-      '<div class="tiles">' +
-        quick.map(([ic, t, s, act]) =>
-          '<button class="tile" data-act="' + (act === "backup" || act === "terminal" ? "sheet:" + act : "go:" + act) + '">' +
-            icon(ic) + "<span>" + t + '</span><span class="sub">' + s + "</span>" +
-          "</button>").join("") +
-      "</div>" +
-      '<div class="card well">' +
-        '<div class="label">控制台 · 实时</div>' +
-        '<div class="console">' +
-          st.log.map(([k, t]) => '<div class="' + (k === "ok" ? "b" : k) + '">' + esc(t) + "</div>").join("") +
-        "</div>" +
-      "</div>"
-    );
-  },
-
-  install() {
-    const p = PKGS[st.sel];
-    return (
-      head("02 / INSTALL", "安装系统", "本地扫描 /data/vela/in · 3 个包") +
-      '<div class="card">' +
-        '<div class="label">包</div>' +
-        PKGS.map((pk, i) =>
-          '<div class="row" data-act="sel:' + i + '" style="cursor:pointer;' +
-          (i === st.sel ? "color:var(--mint)" : "") + '">' +
-          '<span class="k" style="font-family:var(--mono);font-size:12px;' +
-          (i === st.sel ? "color:var(--mint)" : "color:var(--muted)") + '">' + pk.name + "</span>" +
-          '<span class="v">' + pk.size + "</span></div>").join("") +
-      "</div>" +
-      '<div class="card">' +
-        '<div class="label">' + p.name + "</div>" +
-        '<div class="kv">' +
-          kv("格式", p.fmt) + kv("大小", p.size) + kv("目标分区", p.part) +
-          kv("SHA-256", p.sha + "…") +
-        "</div>" +
-        '<div class="chips" style="margin-top:12px">' +
-          (p.ok ? '<span class="chip ok">可预演</span>' : '<span class="chip bad">super 写入未开放</span>') +
-          '<span class="chip info">备份已就绪</span>' +
-        "</div>" +
-        '<div style="height:14px"></div>' +
-        (p.ok
-          ? '<button class="btn" data-act="go:plan">预演写入</button>'
-          : '<button class="btn" disabled>预演写入（该包不可写）</button>') +
-      "</div>"
-    );
-  },
-
-  plan() {
-    const p = PKGS[st.sel];
-    const armed = st.armed === "apply";
-    return (
-      head("11 / PLAN", "写入预演", "先看后做 · 不改设备任何字节") +
-      '<div class="card">' +
-        '<div class="label">逐分区</div>' +
-        row("目标", p.part + " · 非活动槽") +
-        row("写入", p.size) +
-        row("原块备份", p.size) +
-        row("可回滚", '<span style="color:var(--mint)">是</span>') +
-        row("预估耗时", "0.4 s") +
-      "</div>" +
-      '<div class="card">' +
-        '<div class="label">风险</div>' +
-        '<div class="chips"><span class="chip ok">空间够</span><span class="chip info">差量包未启用</span></div>' +
-        '<p class="sub" style="margin:12px 0 0;line-height:1.7">/data 剩余 41.2 GiB，本次写入 8 KiB，余量充足。' +
-        "原块会落到 /data/vela/backup，可随时回滚。</p>" +
-      "</div>" +
-      '<button class="btn ' + (armed ? "arm" : "") + '" data-act="apply">' +
-        (armed ? "再点一次确认写入" : "确认执行") +
-      "</button>" +
-      '<button class="btn ghost" data-act="go:install">返回</button>'
-    );
-  },
-
-  progress() {
-    const p = st.pct;
-    const r = 78, c = 2 * Math.PI * r;
-    return (
-      head("03 / INSTALLING", "正在安装", "dtbo_b · 1/1 分区") +
-      '<div class="card" style="display:grid;place-items:center;padding:24px 16px">' +
-        '<div class="ring">' +
-          '<svg width="190" height="190" viewBox="0 0 190 190">' +
-            '<circle cx="95" cy="95" r="' + r + '" stroke="rgba(255,255,255,.07)" stroke-width="9" fill="none"/>' +
-            '<circle cx="95" cy="95" r="' + r + '" stroke="#3be3a8" stroke-width="9" fill="none" ' +
-              'stroke-linecap="round" stroke-dasharray="' + c + '" ' +
-              'stroke-dashoffset="' + (c * (1 - p / 100)) + '" transform="rotate(-90 95 95)"/>' +
-            '<text x="95" y="102" text-anchor="middle" fill="#eef2f8" font-family="JetBrains Mono, monospace" ' +
-              'font-size="34">' + Math.round(p) + "%</text>" +
-          "</svg>" +
-        "</div>" +
-        '<div class="sub" style="margin-top:8px">' +
-          (p >= 100 ? "写入完成 · 校验通过" : "写入 " + (p * 0.08).toFixed(2) + " KiB / 8 KiB · 1.2 MiB/s") +
-        "</div>" +
-      "</div>" +
-      '<div class="card well">' +
-        '<div class="label">install.log</div>' +
-        '<div class="console">' +
-          '<div>open /dev/block/by-name/dtbo_b</div>' +
-          '<div>backup 8192 B -> /data/vela/backup/dtbo_b.bak</div>' +
-          '<div>read 8192 B from dtbo_b.img</div>' +
-          (p > 30 ? '<div class="b">sha256 ok · 97ebd40c21a4f6e3</div>' : "") +
-          (p > 60 ? "<div>write 8192 B @ 0</div>" : "") +
-          (p > 90 ? '<div class="b">sync ok</div>' : "") +
-          (p >= 100 ? '<div class="b">ledger: write_image dtbo_b 8192</div>' : "") +
-        "</div>" +
-      "</div>" +
-      (p >= 100 ? '<button class="btn" data-act="go:home">完成</button>' : "")
-    );
-  },
-
-  transfer() {
-    return (
-      head("04 / TRANSFER", "传输", "Wi-Fi 未连接 · 队列 1 项") +
-      '<div class="card tap" data-act="sheet:wifi">' +
-        '<div class="label">无线网络</div>' +
-        row("状态", '<span style="color:var(--amber)">未连接</span>') +
-        row("SSID", "—") +
-        row("地址", "—") +
-      "</div>" +
-      '<div class="card">' +
-        '<div class="label">下载队列</div>' +
-        '<div style="display:grid;gap:10px">' +
-          '<div><div style="display:flex;justify-content:space-between;font-size:12px;margin-bottom:8px">' +
-            '<span style="font-family:var(--mono);color:var(--muted)">system_b.img</span>' +
-            '<span class="sub">42% · 续传 .part</span></div>' +
-            '<div class="bar"><i style="width:42%"></i></div></div>' +
-        "</div>" +
-        '<div class="btnrow" style="margin-top:14px">' +
-          '<button class="btn ghost" data-act="toast:已暂停">暂停</button>' +
-          '<button class="btn ghost" data-act="toast:已取消">取消</button>' +
-        "</div>" +
-      "</div>" +
-      '<div class="card">' +
-        '<div class="label">四条规则</div>' +
-        row("来源", "仅 http/https") +
-        row("续传", "Range + .part") +
-        row("校验", "sha256 通过才进安装") +
-        row("落盘", "先写 /data/vela/in") +
-      "</div>" +
-      '<button class="btn ghost" data-act="toast:先连上 Wi-Fi">添加链接</button>'
-    );
-  },
-
-  boot() {
-    const a = st.bootNext === "a";
-    return (
-      head("05 / BOOT", "启动管理", "两个系统 · 切换要两次点击") +
-      '<div class="card tap hi" data-act="next:a"' +
-        (a ? ' style="border-color:rgba(59,227,168,.4)"' : "") + ">" +
-        '<div class="label">官方系统 · A 槽</div>' +
-        '<div style="display:flex;justify-content:space-between;align-items:baseline">' +
-          '<span class="big">MIUI 14</span><span class="chip ok">运行中</span></div>' +
-        '<p class="sub" style="margin:10px 0 0">/dev/block/by-name/boot_a · avb 未校验</p>' +
-      "</div>" +
-      '<div class="card tap" data-act="next:b">' +
-        '<div class="label">DSU 访客 · 独立 userdata</div>' +
-        '<div style="display:flex;justify-content:space-between;align-items:baseline">' +
-          '<span class="big">未安装</span><span class="chip">空闲</span></div>' +
-        '<p class="sub" style="margin:10px 0 0">点开可看 GSI 安装与占用</p>' +
-      "</div>" +
-      '<button class="btn ' + (st.armed === "switch" ? "arm" : "ghost") + '" data-act="switch">' +
-        (st.armed === "switch" ? "再点一次确认重启" : "切换系统") +
-      "</button>" +
-      '<div class="card well"><div class="label">状态日志</div>' +
-        '<div class="console"><div>slot a · bootable yes · running</div>' +
-        '<div class="b">next boot: ' + (a ? "a" : "b") + "</div>" +
-        "<div>gsi_tool: 未安装</div></div></div>"
-    );
-  },
-
-  storage() {
-    return (
-      head("06 / DSU", "DSU 访客", "只读 · 停用/擦除要二次确认") +
-      '<div class="card"><div class="kv">' +
-        kv("DSU 状态", "未安装") + kv("独立 userdata", "0 B") + kv("/data 空闲", "41.2 GiB") +
-        kv("gsi_tool", "未找到") + "</div></div>" +
-      '<div class="card"><div class="label">安装 GSI</div>' +
-        '<p class="sub" style="margin:0 0 12px;line-height:1.7">/data/vela/in 下没有 *.img 或 *.img.gz，' +
-        "把 GSI 放进去会自动出现入口。</p>" +
-        '<button class="btn" disabled>安装 GSI</button></div>' +
-      '<div class="btnrow"><button class="btn ghost" data-act="toast:没有访客可停用">停用</button>' +
-        '<button class="btn danger" data-act="toast:没有访客可擦除">擦除</button></div>'
-    );
-  },
-
-  tools() {
-    const tiles = [
-      ["box", "备份与恢复", "sheet:backup"],
-      ["file", "文件管理", "sheet:files"],
-      ["term", "终端", "sheet:terminal"],
-      ["usb", "USB 连接", "sheet:usb"],
-      ["lock", "FBE 诊断", "sheet:fbe"],
-      ["wrench", "分区修复", "sheet:fsck"],
-      ["log", "内核日志", "sheet:klog"],
-      ["install", "下载队列", "go:transfer"],
-    ];
-    return (
-      head("07 / TOOLS", "工具箱", "八个瓦片 · 点开就是浮层") +
-      '<div class="tiles">' +
-        tiles.map(([ic, t, act]) =>
-          '<button class="tile" data-act="' + act + '">' + icon(ic) + "<span>" + t + "</span></button>").join("") +
-      "</div>" +
-      '<div class="card"><div class="label">连接</div>' +
-        row("ADB", '<span style="color:var(--mint)">已连接</span>') +
-        row("MTP", "关") +
-        row("Wi-Fi", '<span style="color:var(--amber)">未连接</span>') +
-      "</div>"
-    );
-  },
-
-  triage() {
-    return (
-      head("09 / TRIAGE", "诊断台", "只读 · 不改任何字节") +
-      '<div class="card hi">' +
-        '<div class="label">结论</div>' +
-        '<div style="display:flex;justify-content:space-between;align-items:baseline">' +
-          '<span class="big">1 项需要注意</span><span class="chip warn">只读</span></div>' +
-        '<p class="sub" style="margin:10px 0 0;line-height:1.7">启动链完整，/data 为 FBE 加密，' +
-        "recovery 拿不到密钥——这是事实，不是故障。</p>" +
-      "</div>" +
-      '<div class="card"><div class="label">启动链</div>' +
-        '<div class="chain">' +
-          '<div class="step"><span class="dot"></span>boot · 存在 · 8.0 MiB</div>' +
-          '<div class="step"><span class="dot"></span>init_boot · 存在</div>' +
-          '<div class="step"><span class="dot"></span>vbmeta · 未上锁</div>' +
-          '<div class="step"><span class="dot warn"></span>verity · 未挂载</div>' +
-          '<div class="step"><span class="dot"></span>system · A 槽活动</div>' +
-        "</div></div>" +
-      '<div class="card"><div class="label">发现</div>' +
-        '<div class="finding"><span class="dot warn"></span><div>' +
-          '<div>FBE 加密 · /data 无法解密</div>' +
-          '<p class="sub">恢复模式拿不到密钥，这是既定事实，不是故障。升级 / 明文存储需要另开一台设备验证。</p>' +
-        "</div></div>" +
-        '<p class="sub" style="margin:12px 0 0">其余 6 项检查通过</p></div>' +
-      '<button class="btn ghost" data-act="toast:已导出报告">导出报告</button>'
-    );
-  },
-
-  timeline() {
-    const L = (t, a, r) =>
-      '<div class="row"><span class="k mono" style="font-size:11px;color:var(--dim)">' + t + " · " + a + "</span>" +
-      '<span class="v mono" style="font-size:11px">' + r + "</span></div>";
-    return (
-      head("10 / LEDGER", "变更记录", "回滚池 2 项 · 流水 12 行") +
-      '<div class="card"><div class="label">回滚池 · /data/vela/backup</div>' +
-        '<div class="row"><span class="k mono" style="color:var(--muted)">dtbo_b.bak</span>' +
-          '<span class="chip ok">可回滚</span></div>' +
-        '<div class="row"><span class="k mono" style="color:var(--muted)">system_b.img</span>' +
-          '<span class="chip warn">无校验</span></div>' +
-      "</div>" +
-      '<div class="card"><div class="label">改动流水 · 最新在前</div>' +
-        L("21:07", "write_image", "dtbo_b · 8 KiB") +
-        L("21:05", "restore", "dtbo_b · 8 KiB") +
-        L("20:58", "fsck_repair", "system_a · 跳过") +
-        L("20:41", "rollback", "dtbo_b · 8 KiB") +
-        L("20:30", "dsu_install", "userdata · 1.9 GiB") +
-      "</div>" +
-      '<button class="btn ghost" data-act="toast:已重新读取 ledger">重新读取</button>'
-    );
-  },
-
-  settings() {
-    return (
-      head("08 / SETTINGS", "设置", "语言、时区、网络与设备信息") +
-      '<div class="card">' +
-        row("语言", '<span data-act="toast:Web 预览固定中文">中文</span>') +
-        row("时区", "Asia/Shanghai") +
-        '<div class="row" data-act="sheet:wifi" style="cursor:pointer"><span class="k">无线网络</span>' +
-          '<span class="v">未连接 ›</span></div>' +
-      "</div>" +
-      '<div class="card"><div class="label">设备 · 只读</div><div class="kv">' +
-        kv("型号", "Mi 11 Pro") + kv("代号", "mars") + kv("槽位", "a") + kv("AVB", "未上锁") +
-        "</div></div>" +
-      '<button class="btn danger" data-act="reboot">重启设备</button>'
-    );
-  },
-};
-
-/* ----------------------------------------------------------------- sheets */
-
-const SHEETS = {
-  files() {
-    return '<div class="label">文件 · 只读</div>' +
-      row("..", "/") + row("data/", "目录") + row("vela/", "目录") +
-      row("ledger.log", "1.2 KiB") + row("wifi/networks.tsv", "86 B");
-  },
-  klog() {
-    return '<div class="label">内核日志 · dmesg 尾部</div><div class="console" style="max-height:300px">' +
-      "<div>[ 4.112] vela: drm card0 ready</div>" +
-      "<div>[ 4.180] vela: fb 1080x2400 @ 60Hz</div>" +
-      "<div class=\"r\">[ 5.902] probe: /data 未挂载 (FBE)</div>" +
-      "<div>[ 6.001] vela: ui loop start</div></div>" +
-      '<p class="sub">点任意处关闭</p>';
-  },
-  terminal() {
-    return '<div class="label">终端 · 只在手机上执行</div><div class="console" style="max-height:240px">' +
-      "<div>vela:~# uname -a</div>" +
-      "<div class=\"b\">Linux localhost 6.1.25 aarch64</div>" +
-      "<div>vela:~# ls /dev/block/by-name | wc -l</div>" +
-      "<div class=\"b\">41</div>" +
-      "<div>vela:~# _</div></div>";
-  },
-  fsck() {
-    return '<div class="label">分区修复</div>' +
-      row("system_a", '<span style="color:var(--mint)">ext4 · 可检查</span>') +
-      row("userdata", '<span style="color:var(--red)">已挂载 · 拒绝</span>') +
-      '<p class="sub" style="margin:12px 0 0;line-height:1.7">「只读检查」= e2fsck -fn；' +
-      "「修复」要点两次才发 e2fsck -fy。</p>" +
-      '<div class="btnrow" style="margin-top:14px">' +
-      '<button class="btn ghost" data-act="toast:只读检查完成">只读检查</button>' +
-      '<button class="btn danger" data-act="toast:已挂载，拒绝修复">修复</button></div>';
-  },
-  backup() {
-    return '<div class="label">备份与恢复</div>' +
-      row("dtbo_b", "8 KiB · 已挂载 否") +
-      row("system_b", "64 MiB · 放不下") +
-      '<p class="sub" style="margin:12px 0 0;line-height:1.7">备份一次点击即可；恢复要先整文件校验 ' +
-      "SHA-256，通过才打开块设备写。</p>" +
-      '<button class="btn" style="margin-top:14px" data-act="toast:已排队备份 dtbo_b">备份所选分区</button>';
-  },
-  usb() {
-    return '<div class="label">USB 连接 · 只列真实支持</div>' +
-      row("当前", "adb") +
-      row("可选", "none / adb / mtp / mtp,adb") +
-      '<div class="btnrow" style="margin-top:14px">' +
-      '<button class="btn ghost" data-act="toast:已切换到 mtp,adb">mtp,adb</button>' +
-      '<button class="btn ghost" data-act="toast:已切换到 adb">adb</button></div>';
-  },
-  fbe() {
-    return '<div class="label">FBE 诊断</div>' +
-      row("/data", '<span style="color:var(--amber)">加密 · 未挂载</span>') +
-      row("密钥", "未找到") +
-      '<p class="sub" style="margin:12px 0 0;line-height:1.7">recovery 解不开 /data 是设计事实；' +
-      "需要用户凭据或走 DSU 访客。</p>";
-  },
-  wifi() {
-    return '<div class="label">无线网络</div>' +
-      row("状态", '<span style="color:var(--amber)">未连接</span>') +
-      row("wpa_supplicant", "未找到") +
-      row("wpa_cli", "未找到") +
-      '<p class="sub" style="margin:12px 0 0;line-height:1.7">这台 recovery 用不了 Wi-Fi：没有 wpa_supplicant。</p>' +
-      '<button class="btn" style="margin-top:14px" data-act="toast:缺件，无法扫描">扫描</button>';
-  },
-};
-
-/* ----------------------------------------------------------------- render */
-
-function screenHtml() {
-  const p = PAGES.find((x) => x.id === st.page);
-  const body = (SCREENS[st.page] || (() => ""))();
-  const navOn = ["home", "install", "boot", "tools", "settings"].includes(st.page);
-  const tabs = [
-    ["home", "状态", "status"],
-    ["install", "安装", "install"],
-    ["boot", "启动", "boot"],
-    ["tools", "工具", "tools"],
-    ["settings", "设置", "settings"],
+  const PAGES = [
+    { id: "home", n: "01", zh: "系统状态", en: "home", title: "系统状态 · System status",
+      note: "设备主卡、四个快捷入口，以及一段实时控制台。", body: "先读、再讲、最后才写：这一页只说这台机器现在是什么状态。" },
+    { id: "install", n: "02", zh: "安装系统", en: "install", title: "安装系统 · Install system",
+      note: "扫描本机的包，选中之后才看得到预演。", body: "包只从 /data 扫描，先只读列出；选中一个才会生成计划。" },
+    { id: "plan", n: "03", zh: "写入预演", en: "plan", title: "写入预演 · Write plan",
+      note: "逐分区写多少、多大、可不可回滚，都在这里说清楚。", body: "预演不写任何字节。确认执行才会进到安装。" },
+    { id: "progress", n: "04", zh: "正在安装", en: "progress", title: "正在安装 · Installing",
+      note: "环形进度加实时日志，写到哪一步都看得见。", body: "进度和日志来自同一条读数，不编造百分比。" },
+    { id: "transfer", n: "05", zh: "传输", en: "transfer", title: "传输 · Transfer",
+      note: "无线网络、下载队列、ADB 接收，都在这一页。", body: "文件只落到 /data；界面不自己联网。" },
+    { id: "boot", n: "06", zh: "启动管理", en: "boot", title: "启动管理 · Boot slots",
+      note: "槽位、下次启动，以及一份 boot.log。", body: "切换系统要点两次：第一次是选中，第二次才落盘。" },
+    { id: "storage", n: "07", zh: "DSU 访客", en: "storage", title: "DSU 访客 · DSU guest",
+      note: "访客系统的状态；这里只读，不建分区。", body: "DSU 的 userdata 归 gsi_tool 管，Vela 只读状态。" },
+    { id: "tools", n: "08", zh: "工具箱", en: "tools", title: "工具箱 · Toolbox",
+      note: "八个瓦片，每个点开是一个浮层。", body: "备份、文件、终端、ADB、FBE、分区修复、内核日志、USB。" },
+    { id: "triage", n: "09", zh: "诊断台", en: "triage", title: "诊断台 · Triage",
+      note: "只给结论和证据，不猜、不写。", body: "每条结论下面都挂原始读数，能自己对一遍。" },
+    { id: "timeline", n: "10", zh: "变更记录", en: "timeline", title: "变更记录 · Change ledger",
+      note: "写过的都能回滚，改过的都有一行记录。", body: "回滚池和 ledger.log 是同一批事实的两种看法。" },
+    { id: "settings", n: "11", zh: "设置", en: "settings", title: "设置 · Settings",
+      note: "语言、无线网络、时区，和设备只读信息。", body: "设备信息一律只读；重启要点确认。" },
   ];
-  return (
-    '<div class="statusbar"><span class="time">' + clock() + '</span>' +
-      '<span class="right"><span>5G</span><span class="pill"><i></i></span></span></div>' +
-    '<div class="body">' +
-      (navOn ? "" : '<div class="subnav"><button class="chip" data-act="go:home">‹ 状态</button></div>') +
-      body + "</div>" +
-    (navOn
-      ? '<nav class="nav">' + tabs.map(([id, label, ic]) =>
-          '<button data-act="go:' + id + '"' + (st.page === id ? ' aria-current="true"' : "") + ">" +
-          icon(ic) + "<span>" + label + "</span></button>").join("") + "</nav>"
-      : "") +
-    (st.sheet ? '<div class="sheet" data-act="close"><div class="panel" data-act="stop">' +
-      SHEETS[st.sheet]() + "</div></div>" : "") +
-    (st.toast ? '<div class="toast">' + esc(st.toast) + "</div>" : "")
-  );
-}
 
-function clock() {
-  const d = new Date();
-  return String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0");
-}
+  const NAV = [
+    { id: "home", zh: "首页", icon: "home" },
+    { id: "install", zh: "安装", icon: "install" },
+    { id: "boot", zh: "启动", icon: "boot" },
+    { id: "tools", zh: "工具", icon: "tools" },
+    { id: "settings", zh: "设置", icon: "settings" },
+  ];
 
-function render() {
-  document.getElementById("screen").innerHTML = screenHtml();
-  const idx = PAGES.findIndex((p) => p.id === st.page);
-  document.querySelectorAll(".rail button").forEach((b, i) => {
-    b.setAttribute("aria-current", i === idx ? "true" : "false");
-  });
-  document.getElementById("note-title").textContent = PAGES[idx].zh + " · " + PAGES[idx].en;
-  document.getElementById("note-body").textContent = PAGES[idx].note;
-}
+  /* ---------- 小部件 ---------- */
 
-function go(id) {
-  st.page = id;
-  st.armed = "";
-  st.sheet = null;
-  if (id === "progress") st.pct = 0;
-  if (location.hash.slice(1) !== id) history.replaceState(null, "", "#" + id);
-  render();
-}
+  const bar = (clock = "03:14") => `
+    <div class="bar">
+      ${MARK}
+      <span class="name">VELA</span>
+      <span class="env">恢复环境</span>
+      <span class="sp"></span>
+      <span class="pct">100%</span>
+      <span class="batt"></span>
+      <span class="time">${clock}</span>
+    </div>`;
 
-let toastTimer = 0;
-function toast(msg) {
-  st.toast = msg;
-  render();
-  clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => { st.toast = null; render(); }, 1600);
-}
+  const head = (kicker, title) => `
+    <div class="head">
+      <div class="kicker">${kicker}</div>
+      <h1 class="h1">${title}</h1>
+    </div>`;
 
-const ACTIONS = {
-  go: (v) => go(v),
-  sel: (v) => { st.sel = Number(v); render(); },
-  apply: () => {
-    if (st.armed !== "apply") { st.armed = "apply"; render(); toast("再点一次确认"); return; }
-    st.armed = "";
-    go("progress");
-    runInstall();
-  },
-  switch: () => {
-    if (st.armed !== "switch") { st.armed = "switch"; render(); return; }
-    st.armed = "";
-    toast("已排队 DsuBootOnce · 预览不会真的重启");
-    render();
-  },
-  next: (v) => { st.bootNext = v; toast("下次启动：" + (v === "a" ? "官方 A 槽" : "DSU 访客")); },
-  reboot: () => {
-    if (st.armed !== "reboot") { st.armed = "reboot"; toast("再点一次确认重启"); return; }
-    st.armed = "";
-    toast("预览不重启设备");
-  },
-  sheet: (v) => { st.sheet = v; render(); },
-  close: () => { st.sheet = null; render(); },
-  stop: (e) => {},
-  toast: (v) => toast(v),
-};
+  const subRow = (l, r) => `<div class="sub-row"><span class="l">${l}</span><span class="r">${r}</span></div>`;
 
-let timer = 0;
-function runInstall() {
-  clearInterval(timer);
-  timer = setInterval(() => {
-    if (st.page !== "progress") { clearInterval(timer); return; }
-    st.pct = Math.min(100, st.pct + 4);
-    render();
-    if (st.pct >= 100) {
-      clearInterval(timer);
-      setTimeout(() => { toast("安装完成 · 校验通过"); }, 300);
-    }
-  }, 90);
-}
+  const row = (k, v, opt = {}) => `
+    <div class="row">
+      ${opt.icon ? ic(opt.icon, "ic" + (opt.tint ? " " + opt.tint : "")) : ""}
+      <span class="k">${k}</span>
+      <span class="v ${opt.cls || ""}">${v}</span>
+      ${opt.chev ? ic("chev", "chev") : ""}
+    </div>`;
 
-/* ------------------------------------------------------------------- boot */
+  /* ---------- 11 页 ---------- */
 
-function init() {
-  const rail = document.getElementById("rail-list");
-  rail.innerHTML = PAGES.map((p, i) =>
-    '<li><button data-act="go:' + p.id + '"><span class="n">' + String(i + 1).padStart(2, "0") +
-    "</span><span>" + p.zh + "</span></button></li>").join("");
+  const SCREENS = {};
 
-  const deep = location.hash.slice(1);
-  if (PAGES.some((p) => p.id === deep)) st.page = deep;
-  if (new URLSearchParams(location.search).has("solo")) document.body.classList.add("solo");
-  if (st.page === "progress") st.pct = 62;
+  SCREENS.home = () => `
+    ${head("DEVICE · STATUS", "系统状态")}
+    <div class="card hero">
+      <div class="hero-top">
+        <div>
+          <span class="chip mint"><i class="dot"></i>SLOT A</span>
+          <div class="hero-name">Xiaomi 11 Pro</div>
+          <div class="hero-meta">mars · lahaina · 7</div>
+        </div>
+        <div style="display:flex;flex-direction:column;align-items:flex-end;gap:9px">
+          <span class="chip mint"><i class="dot"></i>运行中</span>
+          <svg class="spark" viewBox="0 0 96 34" fill="none">
+            <path d="M2 26 14 16l10 8 10-11 9 6 11-9 10 12 9-7 9 5" stroke="#FFB44D" stroke-width="1.6" stroke-linejoin="round" opacity=".9"/>
+            <circle cx="93" cy="20" r="2" fill="#FFB44D"/>
+          </svg>
+        </div>
+      </div>
+      <div class="stats">
+        <div class="stat"><div class="k">电量</div><div class="v mint">100%</div></div>
+        <div class="stat"><div class="k">温度</div><div class="v amber">32.0°C</div></div>
+        <div class="stat"><div class="k">存储</div><div class="v">0 GiB</div></div>
+      </div>
+      <div class="bar-line"><i style="width:2%"></i></div>
+      <div class="bar-cap"><span>2%</span><span>5 GiB</span></div>
+    </div>
 
-  document.addEventListener("click", (e) => {
-    const el = e.target.closest("[data-act]");
+    ${subRow("快捷操作", "04")}
+    <div class="grid2">
+      <div class="tilecard" data-act="go" data-arg="install">
+        <div class="ic" style="background:rgba(59,227,168,.12);color:var(--mint)">${ic("install")}</div>
+        <span class="corner">0 个包</span>
+        <div class="nm">安装系统</div><div class="ds">ZIP · GSI · ROM · 多系统</div>
+      </div>
+      <div class="tilecard" data-act="go" data-arg="boot">
+        <div class="ic" style="background:rgba(59,227,168,.12);color:var(--mint)">${ic("boot")}</div>
+        <span class="corner">2 个系统</span>
+        <div class="nm">多系统启动</div><div class="ds">一键切换 · journal</div>
+      </div>
+      <div class="tilecard" data-act="sheet" data-arg="backup">
+        <div class="ic" style="background:rgba(255,180,77,.13);color:var(--amber)">${ic("upload")}</div>
+        <span class="corner">需 /data</span>
+        <div class="nm">备份与恢复</div><div class="ds">镜像 · 校验</div>
+      </div>
+      <div class="tilecard" data-act="sheet" data-arg="terminal">
+        <div class="ic" style="background:rgba(59,227,168,.12);color:var(--mint)">${ic("terminal")}</div>
+        <span class="corner">sh</span>
+        <div class="nm">终端</div><div class="ds">只读 shell</div>
+      </div>
+    </div>
+
+    ${subRow("控制台", "LIVE")}
+    <div class="console">
+      <div class="ch"><span>${ic("terminal")}</span>vela:~#<span class="right">● ADB 运行中</span></div>
+      <span class="ln"><span class="p">$</span>vela status --json</span>
+      <span class="ln ok"><span class="p d">✓</span>slot a · avb off · 100% · 32.0°C</span>
+      <span class="ln warn"><span class="p d">!</span>data locked · uptime 00:03</span>
+      <span class="ln dim" style="text-align:right">0 / 10 GiB</span>
+      <span class="ln"><span class="p">$</span><i class="caret"></i></span>
+    </div>
+    <div class="btn-row">
+      <button class="btn ghost sm" data-act="go" data-arg="triage">诊断台 ${ic("chev")}</button>
+      <button class="btn ghost sm" data-act="go" data-arg="timeline">变更记录 ${ic("chev")}</button>
+    </div>`;
+
+  SCREENS.install = () => `
+    ${head("INSTALL · SOURCE", "安装系统")}
+    <div class="card tight" style="padding:5px">
+      <div style="display:flex;gap:4px">
+        <button class="btn sm" style="flex:1;border-radius:14px" data-act="toast" data-arg="扫描到 0 个包">本地</button>
+        <button class="btn ghost sm" style="flex:1;border-radius:14px" data-act="toast" data-arg="配方要先从传输页下载">配方</button>
+      </div>
+    </div>
+    <div style="display:flex;align-items:center;margin:9px 2px">
+      <span style="font-family:var(--mono);font-size:9px;color:var(--faint)">扫描本机包 · 当前只读预演</span>
+      <button class="btn ghost sm" style="margin-left:auto;width:auto;padding:0 12px;height:28px;font-size:11px"
+        data-act="toast" data-arg="下载队列在传输页">下载包</button>
+    </div>
+    <div class="card" style="padding:0">
+      <div class="empty">
+        ${ic("folder", "ic")}
+        <div>
+          <div class="t">没有可安装的包</div>
+          <div class="d">把包放到 /data/vela/in 后重新打开 Vela<br>（当前只读扫描）</div>
+        </div>
+      </div>
+    </div>`;
+
+  SCREENS.plan = () => `
+    ${head("INSTALL · PLAN", "写入预演")}
+    <div class="card">
+      <div class="tile-row">
+        <div class="tile cy">${ic("install")}</div>
+        <div style="flex:1">
+          <div class="big">0 个分区 · 0 B</div>
+          <div class="t-sub">未写入任何字节 · 先看完再做</div>
+        </div>
+        <span class="chip cyan"><i class="dot"></i>预演</span>
+      </div>
+    </div>
+    ${subRow("写入内容", "按顺序")}
+    <div class="finding ok" style="background:rgba(59,227,168,.05)">
+      <span class="dot"></span>
+      <div>
+        <div class="t">空间足够</div>
+        <div class="d">目标分区可直接覆盖，不占 super 空间</div>
+      </div>
+    </div>
+    <div class="card">
+      <div style="display:flex;gap:14px">
+        <div style="flex:1">
+          <div class="t-sub" style="font-size:8.5px">原块备份</div>
+          <div style="font-family:var(--mono);font-size:16px;margin:3px 0 6px">0 B</div>
+          <div class="t-sub dim">✓ sha256 逐块校验</div>
+        </div>
+        <div style="flex:1">
+          <div class="t-sub" style="font-size:8.5px">预计耗时</div>
+          <div style="font-family:var(--mono);font-size:16px;margin:3px 0 6px">00:00</div>
+          <div class="t-sub dim">◇ 新建文件 · 失败即停止</div>
+        </div>
+      </div>
+    </div>
+    <div class="btn-row">
+      <button class="btn" style="flex:1.6" data-act="go" data-arg="progress">确认执行 ${ic("check")}</button>
+      <button class="btn ghost" style="flex:1" data-act="toast" data-arg="计划已导出到 /data/vela/plan.json">导出 ${ic("install")}</button>
+    </div>
+    <div class="foot">计划生成于 09:41 · 4 个引用包 · 可签名</div>`;
+
+  SCREENS.progress = () => `
+    ${head("INSTALL · RUNNING", "正在安装")}
+    <div class="card">
+      <div style="display:flex;align-items:center;font-family:var(--mono);font-size:9px;color:var(--dim)">
+        <span style="letter-spacing:1px">SUPER_B</span>
+        <span style="margin-left:auto;color:var(--faint)">912 MiB/s</span>
+      </div>
+      <div class="ring-wrap">
+        <svg width="196" height="196" viewBox="0 0 212 212">
+          <circle cx="106" cy="106" r="88" stroke="#1b2027" stroke-width="11" fill="none"/>
+          <circle id="ring-arc" cx="106" cy="106" r="88" stroke="#3BE3A8" stroke-width="11" fill="none"
+            stroke-linecap="round" stroke-dasharray="552.9" stroke-dashoffset="320.7"
+            transform="rotate(-90 106 106)" style="transition:stroke-dashoffset .9s linear"/>
+        </svg>
+        <div class="center">
+          <div class="pct" id="ring-pct">42%</div>
+          <div class="of">2.3 GiB / 6.0 GiB</div>
+          <div class="to">写入 super_b</div>
+        </div>
+      </div>
+    </div>
+    <div style="display:flex;gap:8px;margin:10px 2px">
+      <div style="flex:1">
+        <div class="t-sub" style="font-size:8.5px">速度</div>
+        <div style="font-family:var(--mono);font-size:13px;color:var(--mint);margin-top:2px">912 MiB/s</div>
+      </div>
+      <div style="flex:1">
+        <div class="t-sub" style="font-size:8.5px">剩余</div>
+        <div style="font-family:var(--mono);font-size:13px;margin-top:2px">00:42</div>
+      </div>
+      <div style="flex:1">
+        <div class="t-sub" style="font-size:8.5px">分区</div>
+        <div style="font-family:var(--mono);font-size:13px;color:var(--cyan);margin-top:2px">6 / 14</div>
+      </div>
+    </div>
+    <div class="console">
+      <div class="ch"><span>${ic("terminal")}</span>install.log<span class="right">● 实时</span></div>
+      <span class="ln"><span class="p">$</span>vela install --slot b --verify sha256</span>
+      <span class="ln dim"><span class="p d">·</span>解析安装包 6.0 GiB / 14 个分区</span>
+      <span class="ln ok"><span class="p d">✓</span>sha256 校验通过</span>
+      <span class="ln dim"><span class="p d">·</span>写入 boot_b 100.0 MiB</span>
+      <span class="ln dim"><span class="p d">·</span>写入 super_b 2.8 GiB · 952 MiB/s</span>
+      <span class="ln warn"><span class="p d">!</span>super_b 空闲 41 MiB，已跳过 vbmmeta</span>
+      <span class="ln dim"><span class="p d">·</span>写入 userdata 1.9 GiB</span>
+      <span class="ln ok"><span class="p d">✓</span>product_b 写入完成 · 校验通过</span>
+      <span class="ln dim"><span class="p d">·</span>同步缓存缓冲 · 等待落盘</span>
+      <span class="ln"><span class="p">$</span><i class="caret"></i></span>
+    </div>`;
+
+  SCREENS.transfer = () => `
+    ${head("NETWORK · TRANSFER", "传输")}
+    <div class="card tight" style="margin-bottom:10px">
+      <div style="display:flex;align-items:center;gap:10px;padding:4px 2px">
+        ${ic("wifi", "ic")}
+        <div style="flex:1"><span class="t-sub dim">_</span></div>
+        <span style="font-size:10.5px;color:var(--faint)">未开启</span>
+        ${ic("signal", "ic")}
+      </div>
+    </div>
+    ${subRow("传输队列", "0")}
+    <div class="card" style="padding:0;margin-bottom:9px">
+      <div class="empty">
+        ${ic("install", "ic")}
+        <div>
+          <div class="t">没有下载任务</div>
+          <div class="d">点下面的按钮加一个链接；文件只落到 /data</div>
+        </div>
+      </div>
+    </div>
+    <button class="btn ghost" style="margin-bottom:9px" data-act="toast" data-arg="先开无线网络，再加链接">添加下载 ${ic("install")}</button>
+    <div class="card tight" style="margin-bottom:9px">
+      <div style="display:flex;align-items:center;gap:10px">
+        ${ic("link", "ic mint")}
+        <div style="flex:1">
+          <div style="font-size:12.5px">ADB 接收</div>
+          <div class="t-sub dim">主机推送落到 /data/vela/in</div>
+        </div>
+        <span style="font-size:10.5px;color:var(--mint)">运行中</span>
+      </div>
+    </div>
+    <div class="card">
+      <div class="t-sub dim" style="margin-bottom:6px">规则</div>
+      <div style="font-size:11px;line-height:1.95;color:var(--muted)">
+        只写 /data，从不下到裸分区<br>
+        sha256 对上才算「可以刷」<br>
+        中断保留 .part，下次从这里续<br>
+        界面不自己联网：先下载，再审阅计划
+      </div>
+    </div>`;
+
+  SCREENS.boot = () => `
+    ${head("BOOT · SYSTEMS", "启动管理")}
+    ${subRow("系统", "2 · DSU —")}
+    <div class="card" style="border-color:rgba(59,227,168,.28)">
+      <div class="tile-row">
+        <div class="tile" style="width:42px;height:42px;font-size:17px">A</div>
+        <div style="flex:1">
+          <div class="t-title">官方系统</div>
+          <div class="t-sub">7 · slot a</div>
+          <div class="t-sub dim">只读 · 未改动</div>
+        </div>
+        <div style="display:flex;flex-direction:column;gap:6px;align-items:flex-end">
+          <span class="chip mint"><i class="dot"></i>当前</span>
+          <span style="font-family:var(--mono);font-size:9px;color:var(--faint)">—</span>
+        </div>
+      </div>
+    </div>
+    <div class="card" data-act="go" data-arg="storage" style="cursor:pointer">
+      <div class="tile-row">
+        <div class="tile mu" style="width:42px;height:42px;font-size:17px">D</div>
+        <div style="flex:1">
+          <div class="t-title">DSU 访客</div>
+          <div class="t-sub">gsi_tool · 未检测</div>
+          <div class="t-sub dim">运行在手机上才能读取</div>
+        </div>
+        <div style="display:flex;flex-direction:column;gap:6px;align-items:flex-end">
+          <span style="font-size:10px;color:var(--faint)">待机</span>
+          <span style="display:flex;align-items:center;gap:4px;font-family:var(--mono);font-size:9px;color:var(--faint)">— ${ic("chev", "chev")}</span>
+        </div>
+      </div>
+    </div>
+    ${subRow("下次启动", "REBOOT")}
+    <div class="card">
+      <div style="display:flex;align-items:center;gap:10px">
+        <div style="flex:1">
+          <div class="t-sub" style="color:var(--mint)">正在运行</div>
+          <div class="t-title" style="margin-top:4px">官方系统</div>
+          <div class="t-sub dim">当前运行 · 只读状态 · 无倒计时</div>
+        </div>
+        <button class="tile cy" style="width:44px;height:44px;border-radius:22px;border:0;cursor:pointer"
+          data-act="toast" data-arg="下次启动已经是官方系统">${ic("arrow")}</button>
+      </div>
+    </div>
+    <div class="btn-row" style="margin-bottom:9px">
+      <button class="btn ghost sm" style="height:38px" data-act="switch">切换系统 ${ic("boot")}</button>
+      <button class="btn ghost sm" style="height:38px" data-act="sheet" data-arg="reboot">重启 ${ic("restart")}</button>
+    </div>
+    <div class="console">
+      <div class="ch"><span>${ic("terminal")}</span>boot.log<span class="right">日志</span></div>
+      <span class="ln"><span class="p">$</span>gsi_tool status</span>
+      <span class="ln dim"><span class="p d">·</span>DSU — · gsi_tool</span>
+      <span class="ln dim"><span class="p d">·</span>slot a · avb off · fbe on</span>
+      <span class="ln dim"><span class="p d">·</span>super 空闲 2.0 GiB · /data 空闲 5.1 GiB</span>
+      <span class="ln"><span class="p">$</span><i class="caret"></i></span>
+    </div>`;
+
+  SCREENS.storage = () => `
+    ${head("DSU · GUEST", "DSU 访客")}
+    <div class="card">
+      <div class="tile-row" style="align-items:flex-start">
+        <div class="tile" style="width:42px;height:42px">${ic("boot")}</div>
+        <div style="flex:1">
+          <div class="t-sub" style="color:var(--dim)">Android 动态系统更新</div>
+          <div class="hero-name" style="font-size:19px;margin:2px 0 0">DSU 访客</div>
+        </div>
+        <span class="chip cyan"><i class="dot"></i>未检测</span>
+      </div>
+      <div style="font-size:11px;color:var(--dim);margin-top:9px;line-height:1.7">
+        访客系统与原厂系统互相独立，原厂数据不被读取。
+      </div>
+    </div>
+    <div class="card">
+      ${row("状态", "未检测")}
+      ${row("存储", "独立 userdata · 在 /data 里")}
+      ${row("切换", "Vela 设置下次启动 · 手动重启")}
+      ${row("原厂", "不受影响 · 未改动")}
+    </div>
+    <div class="foot">/data 5.1 GiB · DSU 的 userdata 由 gsi_tool 管理</div>
+    <button class="btn ghost" data-act="go" data-arg="boot" style="margin-bottom:6px">返回启动管理 ${ic("arrow")}</button>
+    <div style="font-size:10px;color:var(--faint);text-align:center;padding-bottom:4px">这里只读 · 不创建、调整或删除分区</div>`;
+
+  SCREENS.tools = () => {
+    const tiles = [
+      ["backup", "备份与恢复", "镜像 + 校验", "upload", ""],
+      ["files", "文件管理", "只读浏览", "folder", "cy"],
+      ["terminal", "终端", "只读 shell", "terminal", "am"],
+      ["adbsvc", "ADB 服务", "启停 · 模式", "link", ""],
+      ["fbe", "FBE 解密", "加密诊断", "shield", "bl"],
+      ["fsck", "分区修复", "先只读检查", "wrench", "am"],
+      ["klog", "内核日志", "只读 dmesg", "chip", ""],
+      ["usb", "USB 模式", "切换并回读", "usb", "cy"],
+    ];
+    return `
+    ${head("TOOLS · UTILITIES", "工具箱")}
+    <div style="display:flex;align-items:baseline;margin:4px 2px 8px">
+      <span style="font-size:11px;color:var(--dim)">全部工具</span>
+      <span style="margin-left:auto;font-family:var(--mono);font-size:9px;color:var(--faint)">08</span>
+    </div>
+    <div class="grid2">
+      ${tiles.map(([id, nm, ds, icon, tint]) => `
+        <div class="tilecard" data-act="sheet" data-arg="${id}">
+          <div class="ic tile ${tint}">${ic(icon)}</div>
+          <div class="nm">${nm}</div><div class="ds">${ds}</div>
+        </div>`).join("")}
+    </div>
+    ${subRow("连接", "RADIO")}
+    <div class="card">
+      ${row("ADB", "运行中", { icon: "link", cls: "mint" })}
+      ${row("MTP", "adb", { icon: "usb", cls: "" })}
+      ${row("Wi-Fi", "已关闭", { icon: "wifiOff", cls: "faint" })}
+    </div>`;
+  };
+
+  SCREENS.triage = () => `
+    ${head("TRIAGE · READ ONLY", "诊断台")}
+    <div class="card" style="border-color:rgba(255,180,77,.22)">
+      <div class="tile-row">
+        <div class="tile am" style="width:42px;height:42px">${ic("shield")}</div>
+        <div style="flex:1">
+          <div class="big" style="font-size:17px">发现 2 个问题</div>
+          <div class="t-sub">只读诊断 · 未写入任何字节</div>
+        </div>
+        <span class="chip amber"><i class="dot"></i>只读</span>
+      </div>
+    </div>
+    <div class="card">
+      <div style="display:flex;align-items:baseline;margin-bottom:4px">
+        <span class="t-sub" style="color:var(--faint);letter-spacing:1.6px">BOOT CHAIN</span>
+        <span style="margin-left:auto;font-size:10px;color:var(--faint)">按下电源后的顺序</span>
+      </div>
+      <div class="chain">
+        ${[["boot", "已签名"], ["init_boot", "Magisk"], ["vbmmeta", "校验关闭", true], ["verity", "已映射"], ["system", "可挂载"]]
+        .map(([n, v, w]) => `<div class="st"><span class="dot ${w ? "warn" : ""}"></span>
+          <span class="nm">${n}</span><span class="vs ${w ? "warn" : ""}">${v}</span></div>`).join("")}
+      </div>
+    </div>
+    ${subRow("诊断结果", "3")}
+    <div class="finding">
+      <span class="dot"></span>
+      <div>
+        <div class="t">动态分区空间不足</div>
+        <div class="d">super 只剩 2.0 GiB，下次整包更新会失败。</div>
+        <div class="ev">super · 空闲 2.0 GiB / 8.5 GiB · 预留 2%</div>
+      </div>
+    </div>
+    <div class="finding">
+      <span class="dot"></span>
+      <div>
+        <div class="t">AVB 校验已关闭</div>
+        <div class="d">为写入 Magisk 补丁关闭了 AVB，OTA 前必须恢复。</div>
+        <div class="ev">vbmmeta_a · flags 0x3 · disable-verity</div>
+      </div>
+    </div>
+    <div class="finding ok">
+      <span class="dot"></span>
+      <div>
+        <div class="t">其余 3 项正常</div>
+        <div class="d">槽位、开机计数与加密都在预期状态，没有需要动手的地方。</div>
+        <div class="ev">bootcount · fbe · slots · 只读</div>
+      </div>
+    </div>
+    <div style="display:flex;align-items:center;margin-top:2px">
+      <button class="btn ghost sm" style="width:auto;padding:0 16px" data-act="toast" data-arg="报告已导出到 /data/vela/triage.md">导出报告</button>
+      <span style="margin-left:auto;font-family:var(--mono);font-size:9px;color:var(--faint)">4.2 KB · markdown</span>
+    </div>
+    <div class="foot">结论来自原始读数，不做猜测<br>读取 123 项 · 0.4 s</div>`;
+
+  SCREENS.timeline = () => `
+    ${head("LEDGER · CHANGES", "变更记录")}
+    <div class="card">
+      <div style="display:flex;align-items:baseline">
+        <span style="font-size:11px;color:var(--dim)">回滚池</span>
+        <span style="margin-left:auto;font-family:var(--mono);font-size:9px;color:var(--faint)">空</span>
+      </div>
+      <div class="bar-line" style="margin-top:9px"><i style="width:0%"></i></div>
+      <div class="bar-cap"><span>0 份 · 0 B · 0 份带校验</span></div>
+    </div>
+    ${subRow("可回滚的块", "0")}
+    <div class="card" style="padding:0;margin-bottom:9px">
+      <div class="empty">
+        ${ic("clock", "ic")}
+        <div>
+          <div class="t">回滚池是空的</div>
+          <div class="d">每次写入前，原块会先落到 /data/vela/backup</div>
+        </div>
+      </div>
+    </div>
+    ${subRow("改动", "0")}
+    <div class="card" style="padding:0">
+      <div class="empty">
+        ${ic("clock", "ic")}
+        <div>
+          <div class="t">这台设备还没有被 Vela 改过</div>
+          <div class="d">每次写入、恢复、回滚和修复都会记一行到<br>/data/vela/ledger.log</div>
+        </div>
+      </div>
+    </div>`;
+
+  SCREENS.settings = () => `
+    ${head("SETTINGS · SYSTEM", "设置")}
+    ${subRow("首选项", "")}
+    <div class="card" style="padding:4px 12px">
+      ${row("语言 / Language", "中文 / English", { icon: "lang", chev: true })}
+      ${row("无线网络", "未读取", { icon: "wifi", chev: true })}
+      ${row("时区", "上海", { icon: "clock", chev: true })}
+      ${row("重启设备", "立即重启", { icon: "restart", chev: true })}
+    </div>
+    ${subRow("设备信息", "READ ONLY")}
+    <div class="card">
+      ${row("型号", "Xiaomi 11 Pro")}
+      ${row("FIRMWARE", "7")}
+      ${row("SOC", "lahaina")}
+      ${row("VELA", "0.1.0 · rust · aarch64")}
+    </div>
+    <div class="foot" style="text-align:center;padding-bottom:8px">mars · slot a · vela 0.1.0</div>`;
+
+  /* ---------- 浮层 ---------- */
+
+  const SHEETS = {
+    backup: { t: "备份与恢复", rows: [
+      ["分区备份", "只读镜像 → /data/vela/backup"], ["校验", "sha256 逐块"], ["恢复", "从回滚池挑一份"]] },
+    files: { t: "文件管理", rows: [
+      ["浏览", "只读，不改权限"], ["路径", "/data/vela、/sdcard"], ["落盘", "需要 /data 可读"]] },
+    terminal: { t: "终端", rows: [
+      ["模式", "只读 shell"], ["白名单", "status / ls / dmesg / getprop"], ["提示符", "vela:~#"]] },
+    adbsvc: { t: "ADB 服务", rows: [
+      ["状态", "运行中"], ["模式", "adb,fastboot"], ["端口", "5555 · USB 优先"]] },
+    fbe: { t: "FBE 解密", rows: [
+      ["/data", "FBE 加密 · recovery 拿不到密钥"], ["能做", "诊断、只读浏览 vold 状态"], ["不能做", "解密并挂载 /data"]] },
+    fsck: { t: "分区修复", rows: [
+      ["顺序", "先只读检查，再问要不要修"], ["可修", "ext4 / f2fs"], ["跳过", "已挂载的分区"]] },
+    klog: { t: "内核日志", rows: [
+      ["来源", "dmesg"], ["行数", "最近 2000 行"], ["导出", "/data/vela/kmsg.log"]] },
+    usb: { t: "USB 模式", rows: [
+      ["当前", "ADB"], ["切换", "MTP / UMS / 仅充电"], ["回读", "切换后重读 sysfs"]] },
+    reboot: { t: "重启设备", note: "重启不会写任何分区。下次启动按 boot 页里选的那个系统走。", rows: [
+      ["当前", "官方系统 · slot a"], ["自定义", "重启后回到当前槽位"], ["取消", "点右上角 ×"]] },
+    wifi: { t: "无线网络", note: "界面不自己联网：连上之后也只是把文件下到 /data。", rows: [
+      ["状态", "未开启"], ["可用", "连上后显示 IP 与网关"], ["用途", "下载包、导出报告"]] },
+  };
+
+  /* ---------- 渲染 ---------- */
+
+  const $screen = document.getElementById("screen");
+  const $rail = document.getElementById("rail-list");
+  const $title = document.getElementById("note-title");
+  const $body = document.getElementById("note-body");
+
+  let current = "home";
+
+  const navHtml = () => `
+    <nav class="nav">
+      ${NAV.map((t) => `
+        <button data-act="go" data-arg="${t.id}" class="${t.id === current ? "on" : ""}">
+          <span class="bubble">${ic(t.icon)}</span>${t.zh}
+        </button>`).join("")}
+    </nav>`;
+
+  const sheetHtml = (id) => {
+    const s = SHEETS[id];
+    if (!s) return "";
+    return `
+      <div class="sheet-mask" data-act="close"></div>
+      <div class="sheet" id="sheet">
+        <div class="sh"><span class="t">${s.t}</span>
+          <button class="x" data-act="close">×</button></div>
+        <div class="rows">
+          ${s.rows.map(([k, v]) => `<div class="row"><span class="k">${k}</span><span class="v">${v}</span></div>`).join("")}
+        </div>
+        ${s.note ? `<p class="note">${s.note}</p>` : ""}
+      </div>`;
+  };
+
+  function render(id) {
+    current = id;
+    const page = PAGES.find((p) => p.id === id) || PAGES[0];
+    $screen.innerHTML = `
+      ${bar()}
+      <div class="body">
+        ${SCREENS[id]()}
+      </div>
+      ${navHtml()}
+      <div class="toast" id="toast"></div>`;
+    $title.textContent = page.title;
+    $body.textContent = page.note + " " + page.body;
+    $rail.querySelectorAll("button").forEach((b) => b.classList.toggle("on", b.dataset.arg === id));
+    if (id === "progress") animateRing();
+    document.title = `Vela · ${page.title}`;
+  }
+
+  function animateRing() {
+    const arc = document.getElementById("ring-arc");
+    const pct = document.getElementById("ring-pct");
+    if (!arc) return;
+    const C = 552.9;
+    let v = 42;
+    const tick = setInterval(() => {
+      v += 2;
+      if (v >= 100) { v = 100; clearInterval(tick); toast("安装完成 · 14 / 14 分区"); }
+      arc.style.strokeDashoffset = String(C * (1 - v / 100));
+      pct.textContent = v + "%";
+    }, 90);
+  }
+
+  let toastTimer = 0;
+  function toast(msg) {
+    const el = document.getElementById("toast");
     if (!el) return;
-    const [name, val] = el.dataset.act.split(":");
-    if (name === "stop") { e.stopPropagation(); return; }
-    if (name === "close" && e.target !== el) return;
-    if (ACTIONS[name]) { e.preventDefault(); ACTIONS[name](val, e); }
+    el.textContent = msg;
+    el.classList.add("on");
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => el.classList.remove("on"), 1900);
+  }
+
+  function openSheet(id) {
+    document.querySelectorAll(".sheet, .sheet-mask").forEach((n) => n.remove());
+    $screen.insertAdjacentHTML("beforeend", sheetHtml(id));
+    requestAnimationFrame(() => {
+      $screen.querySelector(".sheet-mask")?.classList.add("on");
+      $screen.querySelector("#sheet")?.classList.add("on");
+    });
+  }
+
+  function closeSheet() {
+    $screen.querySelectorAll(".sheet").forEach((s) => s.classList.remove("on"));
+    $screen.querySelectorAll(".sheet-mask").forEach((m) => m.classList.remove("on"));
+    setTimeout(() => {
+      $screen.querySelectorAll(".sheet, .sheet-mask").forEach((n) => n.remove());
+    }, 240);
+  }
+
+  /* ---------- 事件 ---------- */
+
+  let switchArmed = false;
+
+  $screen.addEventListener("click", (e) => {
+    const t = e.target.closest("[data-act]");
+    if (!t) return;
+    const act = t.dataset.act;
+    const arg = t.dataset.arg || "";
+    if (act === "go") { closeSheet(); render(arg); return; }
+    if (act === "toast") { toast(arg); return; }
+    if (act === "sheet") { openSheet(arg); return; }
+    if (act === "close") { closeSheet(); return; }
+    if (act === "switch") {
+      if (!switchArmed) {
+        switchArmed = true;
+        toast("再点一次才切换：官方系统 A 槽 / DSU 访客");
+        setTimeout(() => { switchArmed = false; }, 3000);
+      } else {
+        switchArmed = false;
+        toast("已记下：下次启动切到官方系统 A 槽");
+      }
+    }
   });
 
-  setInterval(() => {
-    const t = document.querySelector(".statusbar .time");
-    if (t) t.textContent = clock();
-  }, 20000);
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") closeSheet();
+  });
 
-  render();
-}
+  $rail.innerHTML = PAGES.map((p) => `
+    <li><button data-arg="${p.id}" data-act="go">
+      <span class="n">${p.n}</span><span>${p.zh}</span><span class="en">${p.en}</span>
+    </button></li>`).join("");
+  $rail.addEventListener("click", (e) => {
+    const b = e.target.closest("button");
+    if (b) render(b.dataset.arg);
+  });
 
-document.addEventListener("DOMContentLoaded", init);
+  if (new URLSearchParams(location.search).has("solo")) document.body.classList.add("solo");
+
+  const fromHash = location.hash.replace("#", "");
+  render(PAGES.some((p) => p.id === fromHash) ? fromHash : "home");
+})();

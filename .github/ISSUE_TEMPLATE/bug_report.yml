@@ -1,0 +1,70 @@
+name: Bug report
+description: 界面、写入、诊断、打包——哪里不对就说哪里
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Vela 只读优先，出问题时**先别急着再刷一次**。
+        如果涉及写入失败，请把「变更记录 → 改动流水」里对应的那几行贴上来。
+
+  - type: textarea
+    id: what
+    attributes:
+      label: 发生了什么
+      description: 一句话说清现象，再补细节。
+      placeholder: 点了「预演写入」后页面没有反应，控制台里最后一行是……
+    validations:
+      required: true
+
+  - type: textarea
+    id: expect
+    attributes:
+      label: 你期望什么
+    validations:
+      required: true
+
+  - type: input
+    id: device
+    attributes:
+      label: 设备
+      description: 型号 / 代号 / 槽位数 / VABC / AVB 状态 / FBE 是否开启
+      placeholder: Xiaomi 11 Pro (mars), 2 槽, VABC, AVB 关, FBE 开
+    validations:
+      required: true
+
+  - type: input
+    id: version
+    attributes:
+      label: 版本
+      description: 提交号，或镜像的打包时间
+      placeholder: d49eca3 / 2026-12-09 02:15
+    validations:
+      required: true
+
+  - type: dropdown
+    id: how
+    attributes:
+      label: 怎么启动的
+      options:
+        - fastboot boot（临时启动）
+        - 刷进 boot 分区
+        - 主机上跑（vela-cli / 主机渲染）
+        - 其他
+    validations:
+      required: true
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: 日志
+      description: 内核日志、`install.log`、`ledger.log`，或 vela-cli 的输出。没有就留空。
+      render: text
+
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: 确认
+      options:
+        - label: 我看过 docs/HANDOVER.md 的「验证状态」，知道哪些功能本轮还没真机复验
+          required: true

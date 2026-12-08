@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: 先看看界面
+    url: https://coldreset.github.io/vela/
+    about: 11 页界面可以在浏览器里点一遍，不用刷机。
+  - name: 交接文档
+    url: https://github.com/coldreset/vela/blob/main/docs/HANDOVER.md
+    about: 所有功能、真假分级、真机实测记录、踩过的坑都在这里。

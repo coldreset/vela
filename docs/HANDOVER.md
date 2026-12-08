@@ -71,10 +71,13 @@ vela/
 │  ├─ vela-host      宿主能力：设备/包/计划/诊断/配方/下载/自更新
 │  ├─ vela-cli       `vela` 命令（11 个子命令）
 │  └─ vela-drm       真机屏幕：DRM/KMS + evdev（新，被 SELinux 挡住）
-├─ assets/fonts/     MiSans（中）+ JetBrains Mono（西）；手机用的子集现场生成
+├─ assets/
+│  ├─ brand/         README 用的横幅与社交预览图
+│  ├─ preview/       README 里的 11 页截图
+│  └─ fonts/         JetBrains Mono（西）；中文用系统字体或自备 MiSans，不入库
 ├─ fixtures/         设备描述、配方、样例 payload、发布清单
-├─ docs/             画廊 index.html、路线图、宣传片、预览图
-└─ tools/            构建/验证/截图/探测脚本（见第 12 节）
+├─ docs/             index.html 界面预览 + preview/（样式与交互）+ 路线图 + 本文件
+└─ tools/            打包/解包/探测/像素比对脚本（见第 12 节）
 ```
 
 **依赖原则：** 渲染链只有 `tiny-skia` / `fontdue` / `ttf-parser` / `png`，全是纯 Rust；
@@ -279,14 +282,14 @@ vela make-tiny   <file>                # 造一个带真数据的 payload（224 
 
 ## 9. 三条输出通道（同一份渲染器）
 
-| 通道 | 命令 | 产物 | 用途 |
+| 通道 | 怎么来 | 产物 | 用途 |
 |---|---|---|---|
-| 浏览器演示 / 预览图 / 宣传片 | **已移除**（2026-12-09） | — | 界面只能在手机上或打包镜像里看 |
+| 浏览器预览 | `docs/index.html`（样式与交互在 `docs/preview/`） | 网页 | 没有真机时先看界面、截图、做宣传物料 |
+| 手机真屏 | `vela-app` + `crates/vela-drm`（DRM/KMS，见第 11 节） | 1440×3200 面板 | 最终形态 |
+| 打包镜像 | `tools/pack-recovery.py` | recovery 镜像 | `fastboot boot` 临时进入 |
 
-加上 `vela-drm`（真屏输出，见第 11 节）。
-
-**浏览器演示已移除（2026-12-09）**：`web/`、`dist/`、`crates/vela-wasm` 以及只服务它的脚本。
-预览图与渲染工具已移除；手机镜像用 `tools/pack-recovery.py` 打包。
+**宣传片与主机端 PNG 渲染工具已移除（2026-12-09）**：`crates/vela-preview`、`crates/vela-film`
+以及只服务它们的脚本。要出图或出片，用浏览器预览那套样式截图再合成。
 
 ---
 
@@ -348,18 +351,10 @@ boot 能放下的东西只有原来以为的一半、切槽不是"改 2 个字�
 
 ### 环境
 
-下面用 `<...>` 表示按你自己机器填写的位置；参考值只是开发者的环境快照。
-
-```powershell
-$env:PATH="<CARGO_HOME>\bin;$env:PATH"
-$env:CARGO_HOME='<CARGO_HOME>'; $env:RUSTUP_HOME='<RUSTUP_HOME>'
-# rustc 1.100.0 stable（x86_64-pc-windows-msvc），MSVC BuildTools 17.14
-# 已安装 target：x86_64-pc-windows-msvc / aarch64-unknown-linux-musl / wasm32-unknown-unknown
-```
-
-- Python 3.11+（带 Pillow / fontTools / numpy），用来跑 `tools/*.py`
-- adb / fastboot：任意 platform-tools 目录，加进 `PATH` 即可
-- Node 24（跑 `tools/*.mjs` 验证脚本）
+- Rust stable；Windows 上另需 MSVC BuildTools，交叉编译用 `aarch64-unknown-linux-musl` target
+- Python 3.11+（Pillow / fontTools / numpy），用来跑 `tools/*.py`
+- Node（`node --check docs/preview/app.js` 做语法检查，CI 里也跑这一条）
+- adb / fastboot：任意 platform-tools，加进 `PATH`
 - 交叉编译不需要 NDK：`.cargo/config.toml` 里把 `linker` 指向 `rust-lld.exe`，musl target 自带 CRT。
 
 ### 常用命令
@@ -549,7 +544,7 @@ python tools/pixdiff.py                    # 手机 vs 主机渲染的像素差�
 
 配方从 `/data/vela/recipes/*.toml` 读盘，同名 `.toml.sig` 是分离签名（RSA PKCS#1 v1.5 + SHA-256，
 `openssl dgst -sha256 -sign` 生成）。公钥内置在 `vela-host/src/sig.rs`（`RECIPE_MODULUS_HEX`，e=65537），
-**私钥不在仓库里**：本机在 `../vela-keys/recipe-signing.key`。签名分三种状态显示：已校验 / 签名不符 /
+**私钥不在仓库里**：放在仓库之外自行保管。签名分三种状态显示：已校验 / 签名不符 /
 未签名；只有"已校验"能执行，手机侧 `probe::apply_recipe` 打开块设备前会再验一次。
 `Recipe::runnable()` 是执行闸：只写非活动槽物理分区、每步原块必备份、拒绝 super、拒绝擦除、
 拒绝切槽、拒绝活动槽、拒绝带路径的源文件、镜像比分区大也拒绝。
@@ -626,9 +621,6 @@ ramdisk 里没有 `init` / `init.rc`、或已经有 `/vela` 时拒绝并说明�
 ## 15. 接手第一小时
 
 ```powershell
-cd <你的 vela 仓库>
-$env:PATH="<CARGO_HOME>\bin;$env:PATH"; $env:CARGO_HOME='<CARGO_HOME>'; $env:RUSTUP_HOME='<RUSTUP_HOME>'
-
 cargo test -q -p vela-core -p vela-ui -p vela-app -p vela-host   # 应该 202 个全绿
 ```
 
@@ -677,7 +669,7 @@ cargo test -q -p vela-core -p vela-ui -p vela-app -p vela-host   # 应该 202 �
 
 ## 附录：README 旧版叙述（归档）
 
-> 归档内容：其中提到的预览工具、画廊、宣传片与浏览器演示都已移除。
+> 归档内容：其中提到的预览工具、画廊与宣传片都已移除；浏览器预览已重做成 `docs/index.html`。
 
 ## 在手机上跑同一份渲染器
 
@@ -689,13 +681,15 @@ aarch64 可执行文件（`.cargo/config.toml` 里那一行 linker）：
 
 ```powershell
 rustup target add aarch64-unknown-linux-musl
-cargo build --release --target aarch64-unknown-linux-musl -p vela-preview
+cargo build --release --target aarch64-unknown-linux-musl -p vela-app
 
-adb push target\aarch64-unknown-linux-musl\release\vela-preview /data/local/tmp/vela/vela-preview
+adb push target\aarch64-unknown-linux-musl\release\vela-app /data/local/tmp/vela/vela-app
 adb push assets\fonts\. /data/local/tmp/vela/fonts/
-adb shell 'cd /data/local/tmp/vela && VELA_FONTS_DIR=$PWD/fonts ./vela-preview --out out'
-adb pull /data/local/tmp/vela/out/. target\phone
+adb shell 'cd /data/local/tmp/vela && VELA_FONTS_DIR=$PWD/fonts ./vela-app'
 ```
+
+当时那批数字是 `crates/vela-preview`（已移除）拿 PNG 导出来的，它和现在的 `vela-app` 共用
+`vela-ui` 同一块画布；PNG 导出这条路径随之一并去掉，要出图就用 `docs/preview/` 那套网页样式截图。
 
 在 Mi 11 Pro（mars，SM8350，Android 13）上实测：
 
@@ -709,7 +703,7 @@ adb pull /data/local/tmp/vela/out/. target\phone
 
 画到屏幕上这一段已经补上：
 
-1. **DRM 输出** —— 这台机器没有 `/dev/graphics/fb0`，只有 `/dev/dri/card0`；用 dumb buffer + modeset
+1. **DRM 输出** —— 这台设备没有 `/dev/graphics/fb0`，只有 `/dev/dri/card0`；用 dumb buffer + modeset
    在 stock 上真实接管 1440×3200 面板，退出时恢复原 CRTC。
 2. **evdev 输入** —— 音量键 / 电源键走 `/dev/input/event*`，和主机预览里的键盘共用一套焦点动作。
 
@@ -750,75 +744,59 @@ adb pull /data/local/tmp/vela/out/. target\phone
 
 ```
 vela/
-├─ Cargo.toml              # workspace
-├─ assets/fonts/           # MiSans 三个字重 + JetBrains Mono
+├─ Cargo.toml                   # workspace
+├─ assets/
+│  ├─ brand/                    # banner.png / og.png（README 与社交预览）
+│  ├─ preview/                  # 11 页截图，README 里用
+│  └─ fonts/                    # JetBrains Mono + OFL（中文字体不入库，原因见 README）
 ├─ crates/
-│  ├─ vela-core/           # 与渲染无关的真相：设计令牌、文案、mock 状态
-│  │  ├─ tokens.rs         # 调色板、间距、字号
-│  │  ├─ i18n.rs           # Lang / pick / Txt（中英成对字符串）
-│  │  └─ state.rs          # State：设备、来源与包、系统、日志、诊断、改动、计划、toast
-│  ├─ vela-ui/             # 软件渲染器 + 组件 + 页面
-│  │  ├─ canvas.rs         # tiny-skia 画布，坐标一律 dp，内部乘 scale
-│  │  ├─ fonts.rs          # 字重加载、CJK 逐字回退
-│  │  ├─ icons.rs          # 单位方格 0..1 的线稿图标
-│  │  ├─ logo.rs           # 六种标志，同一个函数画 13dp 状态栏到 210px 海报
-│  │  ├─ action.rs         # 命中区域 Hit / 动作 Act（页面只描述自己，不处理事件）
-│  │  ├─ widgets.rs        # 状态栏、标题、卡片、chip、进度、环、开关、导航、焦点环、toast
-│  │  └─ screens/          # 十一个页面，各自 pub fn draw(..) + pub fn hits(..)
-│  ├─ vela-app/            # 交互状态机：焦点、跳页、安装流程、toast（纯逻辑，无渲染）
-│  ├─ vela-io/             # 边界层：BlockDevice / FrameSink 两个 trait + 内存实现
-│  ├─ vela-host/           # 不需要手机的那一半：设备模型、包识别、写入计划、写入器、诊断规则
-│  ├─ vela-cli/            # vela 命令：inspect / plan / apply / triage / recipe / fetch / update
-│  ├─ vela-preview/        # 主机端渲染成 PNG，含动效帧与标志方案页
-│  └─ vela-film/           # 宣传片：逐帧渲染 → ffmpeg 编码
-├─ fixtures/               # 设备描述文件（nezha.toml / nezha-clean.toml）+ 样例包
-├─ tools/                  # 字体子集 / 设备探测 / recovery 打包 / 像素比对
-├─ docs/
-│  ├─ index.html           # 预览画廊（页面 / 动效 / 光标 / 宣传片 / 标志）
-│  ├─ vela-promo.mp4       # 35.8s 宣传片（1080 × 1920）
-│  ├─ roadmap.md           # 功能路线与「为什么不是堆功能」
-│  └─ preview/             # 输出图，随仓库提交
-└─ target/preview/         # 本地渲染输出
+│  ├─ vela-core/                # 与渲染无关的真相：设计令牌、文案、mock 状态
+│  │  ├─ tokens.rs              # 调色板、间距、字号
+│  │  ├─ i18n.rs                # Lang / pick / Txt（中英成对字符串）
+│  │  └─ state.rs               # State：设备、来源与包、系统、日志、诊断、改动、计划、toast
+│  ├─ vela-ui/                  # 软件渲染器 + 组件 + 页面
+│  │  ├─ canvas.rs / fonts.rs   # tiny-skia 画布（坐标 dp，内部乘 scale）、字重与 CJK 回退
+│  │  ├─ icons.rs / logo.rs     # 0..1 方格线稿图标；六种标志
+│  │  ├─ action.rs / widgets.rs # 命中区域与动作；状态栏、卡片、chip、进度环、导航、toast
+│  │  └─ screens/               # 十一个页面，各自 draw(..) + hits(..)
+│  ├─ vela-app/                 # 交互状态机：焦点、跳页、安装流程、toast（纯逻辑，无渲染）
+│  ├─ vela-drm/                 # 手机上接管 DRM/KMS：dumb buffer + modeset，退出恢复原 CRTC
+│  ├─ vela-io/                  # 边界层：BlockDevice / FrameSink 两个 trait + 内存实现
+│  ├─ vela-host/                # 不需要手机的那一半：设备模型、包识别、写入计划、诊断规则
+│  └─ vela-cli/                 # vela 命令：inspect / plan / apply / triage / recipe / fetch / update
+├─ fixtures/                    # 设备描述（mars.toml / nezha.toml / …）+ 样例包
+├─ tools/                       # 打包 recovery、解 boot、设备探测、像素比对（全 Python）
+└─ docs/
+   ├─ index.html                # 浏览器里的界面预览（11 页，点得动）
+   ├─ preview/                  # 预览站的样式与交互（app.css / app.js / fonts）
+   ├─ roadmap.md                # 功能路线与「为什么不是堆功能」
+   └─ HANDOVER.md               # 本文件
 ```
 
 渲染器不依赖任何平台 API：`Canvas` 只写进一块 RGBA 缓冲。上设备时把同一块缓冲
 交给 fbdev，输入事件换成 evdev 扫描码，页面代码一行不改；同一个 `vela-app` 状态机
-同一份逻辑，两种出口：主机预览的 PNG，和手机上的 DRM 面板。
+同一份逻辑，两种出口：浏览器里那份预览，和手机上的 DRM 面板。
 
 ## 构建与预览
 
-需要 Rust（stable）+ MSVC 链接器。把下面两行换成你自己的工具链位置：
+需要 Rust（stable）；Windows 上另需 MSVC 链接器。
 
 ```powershell
-$env:PATH="<CARGO_HOME>\bin;$env:PATH"
-$env:CARGO_HOME='<CARGO_HOME>'; $env:RUSTUP_HOME='<RUSTUP_HOME>'
-cd vela
+cargo test -q -p vela-core -p vela-ui -p vela-app -p vela-host
 
-cargo run -q -p vela-preview                       # 中文，3x，输出 target/preview
-cargo run -q -p vela-preview -- --lang en          # 英文
-cargo run -q -p vela-preview -- -p boot -p tools -s 2   # 只渲染两页，2x
-cargo run -q -p vela-preview -- -p triage --focus 1     # 音量键光标落在第 1 个元素
-cargo run -q -p vela-preview -- -p progress --frames 16 # 进度动效：16 帧 + 胶片条
-cargo run -q -p vela-preview -- --logo -s 2             # 标志方案页 + 六个 512px 图标
+# 交叉编译手机端二进制
+rustup target add aarch64-unknown-linux-musl
+cargo build --release --target aarch64-unknown-linux-musl -p vela-cli
 ```
 
-参数：`--lang/-l zh|en`、`--scale/-s`（默认 3.0）、`--out/-o`、`--page/-p`（可重复）、
-`--focus/-f N`（光标索引，`usize::MAX` 表示无）、`--frames N`（动效帧数）、`--logo`、`--no-sheet`、`--help`。
+界面在浏览器里看：直接打开 `docs/index.html`，或用任意静态服务器指向 `docs/`
+（`python -m http.server -d docs 8080`）。逐页的图标、字距、圆角都来自
+`crates/vela-core/src/tokens.rs` 与 `crates/vela-ui`，两边改一边就够。
 
 ### 宣传片
 
-```powershell
-cargo run --release -q -p vela-film -- --out target/film --fps 30
-python tools/score.py target/film/score.wav          # numpy 合成配乐，无外部素材
-ffmpeg -y -framerate 30 -i target/film/frame_%05d.png -i target/film/score.wav `
-       -filter_complex "[1:a]volume=-2.5dB[a]" -map 0:v -map "[a]" `
-       -c:v libx264 -pix_fmt yuv420p -crf 19 -c:a aac -b:a 192k -shortest `
-       -movflags +faststart docs/vela-promo.mp4
-```
-
-`vela-film` 用同一套页面逐帧合成 1080 × 1920 的帧：字幕、屏幕、标注引线、章节时间轴都画在同一个
-`Canvas` 上。镜头里那个缓慢推进是**真的重新渲染**——每帧按不同 `scale` 重画页面，不是把位图放大。
-场景之间走 0.26s 淡黑，改台词就改 `SCENES` 数组（`tools/score.py` 里的 `SCENES` 时长要跟着改）。
+仓库暂不附带宣传片。要做的话，用 `docs/preview/` 那套样式逐页截图，再用 ffmpeg 合成即可——
+成片的颜色、字体、间距和网页预览是同一份。
 
 ### 换标志
 

@@ -1,0 +1,6 @@
+* text=auto eol=lf
+*.png binary
+*.ttf binary
+# the bundled demo is a generated artifact (base64 wasm); normalising its line
+# endings only makes the diff noisy, so treat it as binary
+dist/*.html binary

@@ -1,0 +1,6 @@
+[package]
+name = "vela-io"
+version = "0.1.0"
+edition = "2021"
+description = "The boundary where Vela meets block devices, a framebuffer and keys"
+license.workspace = true

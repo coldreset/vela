@@ -1,0 +1,90 @@
+# Vela device descriptor — measured from a real device, not invented.
+#
+# Source: Xiaomi Mi 11 Pro (mars), read over adb on 2026-11-26.
+#   codename / model / soc / firmware / avb / fbe / active_slot  ← ro.* props
+#   partition sizes                                              ← /proc/partitions + by-name links
+#   super_free                                                   ← liblp extents in lpdump
+#   data_free                                                    ← df on userdata
+#
+# Notes that matter for the rules:
+#   * verifiedbootstate = orange, flash.locked = 0 → the bootloader is unlocked
+#     and verification is off, which is why avb = false here.
+#   * the super header says `virtual_ab_device`: slot b exists only as COW
+#     snapshots inside /data, and every `*_b` logical partition has no extents.
+#     Vela does not model VABC yet — this fixture describes the classic A/B
+#     reading of the same device, and the mismatch is the point of keeping it.
+#
+#   vela device -d fixtures/mars.toml
+#   vela triage -d fixtures/mars.toml
+
+codename      = mars
+model         = Xiaomi Mi 11 Pro
+soc           = SM8350
+firmware      = V14.0.13.0.TKACNXM
+
+ab            = true
+virtual_ab    = true           # lpdump: header flags = virtual_ab_device
+slots         = 2
+avb           = false          # ro.boot.verifiedbootstate = orange
+fbe           = true           # ro.crypto.type = file
+vbmeta_flags  = 0x3            # AVB0 header, verification + hashtree disabled
+
+super_free    = 2122289152     # 1.98 GiB free, measured from lpdump extents
+data_free     = 207G           # df on userdata
+
+active_slot   = 0              # ro.boot.slot_suffix = _a
+boot_count    = 0
+max_boot_count = 5
+
+[partition boot_a]
+size = 192M
+
+[partition boot_b]
+size = 192M
+
+[partition vendor_boot_a]
+size = 96M
+
+[partition vendor_boot_b]
+size = 96M
+
+[partition dtbo_a]
+size = 24M
+
+[partition dtbo_b]
+size = 24M
+
+[partition vbmeta_a]
+size = 128K
+
+[partition vbmeta_b]
+size = 128K
+
+[partition metadata]
+size = 16M
+
+[partition super]
+size = 8704M
+
+[partition userdata]
+size = 227400M
+
+[partition system_a]
+size = 794214400
+logical = true
+
+[partition vendor_a]
+size = 1625415680
+logical = true
+
+[partition product_a]
+size = 4071702528
+logical = true
+
+[partition system_ext_a]
+size = 489930752
+logical = true
+
+[partition odm_a]
+size = 17936384
+logical = true

@@ -1,0 +1,11 @@
+[package]
+name = "vela-app"
+version = "0.1.0"
+edition = "2021"
+description = "Vela interaction state machine: pages, focus cursor, install flow."
+publish = false
+
+[dependencies]
+vela-core = { path = "../vela-core" }
+vela-ui = { path = "../vela-ui" }
+vela-host = { path = "../vela-host" }

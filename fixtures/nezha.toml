@@ -1,0 +1,70 @@
+# Vela device descriptor — a host-side stand-in for /proc + GPT + androidboot.*
+# Every value below is what the recovery would read on the device.
+#
+#   vela device -d fixtures/nezha.toml
+#   vela triage -d fixtures/nezha.toml
+#
+# Sizes accept k / m / g / t suffixes.
+
+codename      = nezha
+model         = Xiaomi 17 Ultra
+soc           = SM8850
+firmware      = OS3.0.7.0.WOACNXM
+
+ab            = true
+slots         = 2
+avb           = false          # a third-party patch turned verification off
+fbe           = true
+
+super_free    = 41MiB          # 41 MiB left inside super: the next OTA fails
+data_free     = 96G
+
+active_slot   = 1
+boot_count    = 3
+max_boot_count = 5
+
+[partition boot_a]
+size = 96M
+
+[partition boot_b]
+size = 96M
+
+[partition init_boot_a]
+size = 8M
+
+[partition init_boot_b]
+size = 8M
+
+[partition dtbo_a]
+size = 24M
+
+[partition dtbo_b]
+size = 24M
+
+[partition vbmeta_a]
+size = 8K
+
+[partition vbmeta_b]
+size = 8K
+
+[partition super]
+size = 8.5G
+
+[partition userdata]
+size = 477G
+fs = f2fs
+
+[partition system]
+size = 3G
+logical = true
+fs = erofs
+
+[partition vendor]
+size = 1G
+logical = true
+fs = erofs
+
+[partition product]
+size = 2G
+logical = true
+fs = erofs

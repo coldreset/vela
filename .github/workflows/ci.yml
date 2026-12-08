@@ -31,7 +31,7 @@ jobs:
         run: cargo test -q -p vela-core -p vela-ui -p vela-app -p vela-host
 
       - name: check preview scripts
-        run: node --check docs/preview/app.js
+        run: node --check docs/app.js
 
   lint:
     name: fmt + clippy

@@ -47,8 +47,10 @@
   <sub><b>诊断台</b>　只给结论和证据　　<b>工具箱</b>　八个入口，各是一个浮层　　<b>变更记录</b>　写过的都能回滚</sub>
 </p>
 
-11 页，360×800 dp，中英双语。截图由 [`docs/preview/`](docs/index.html) 里的同一套样式渲染，
-颜色与间距直接来自 [`crates/vela-core/src/tokens.rs`](crates/vela-core/src/tokens.rs)，不另画一套。
+11 页，360×800 dp，中英双语。下面是渲染器在主机上按手机分辨率（1080×2400）逐页输出的真实结果，
+不是网页模拟；同一套画布既出这些 PNG，也在手机上直接画到屏幕。
+
+[完整画册（中 / 英 / 动效 / 光标 / 标志）→](docs/index.html)　·　[可在浏览器里点的互动版 →](docs/live/index.html)
 
 ## 它是什么
 

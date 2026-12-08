@@ -50,7 +50,7 @@
 11 页，360×800 dp，中英双语。上面的图是渲染器在主机上按手机分辨率（1080×2400）逐页输出的真实结果，
 不是网页模拟；同一套画布既出这些 PNG，也在手机上直接画到屏幕。
 
-[能点的互动版 →](docs/index.html)　·　[静态图册：中 / 英 / 动效 / 光标 / 标志 →](docs/gallery.html)
+[能点的互动预览 →](docs/index.html)
 
 ## 它是什么
 
@@ -156,7 +156,6 @@ docs/                交接文档、路线图、网页版界面预览
 - [`docs/HANDOVER.md`](docs/HANDOVER.md) — 整体交接：所有功能、真假分级、真机实测、踩过的坑。
 - [`docs/roadmap.md`](docs/roadmap.md) — 路线图与差异化设计。
 - [`docs/index.html`](docs/index.html) — 互动版界面预览（11 页，点得动，HTML 复刻）。
-- [`docs/gallery.html`](docs/gallery.html) — 静态图册：渲染器逐页输出的 3× 真图（中 / 英 / 动效 / 光标 / 标志）。
 - [`THIRD_PARTY.md`](THIRD_PARTY.md) — 全部第三方依赖与许可。
 
 ## 参与贡献

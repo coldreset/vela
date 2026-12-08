@@ -77,7 +77,7 @@ vela/
 │  ├─ preview/       README 里的 11 页截图
 │  └─ fonts/         JetBrains Mono（西）；中文用系统字体或自备 MiSans，不入库
 ├─ fixtures/         设备描述、配方、样例 payload、发布清单
-├─ docs/             index.html 界面预览 + preview/（样式与交互）+ 路线图 + 本文件
+├─ docs/             index.html 互动预览（app.css / app.js 就在 docs/ 下）+ 路线图 + 本文件
 └─ tools/            打包/解包/探测/像素比对脚本（见第 12 节）
 ```
 
@@ -285,7 +285,7 @@ vela make-tiny   <file>                # 造一个带真数据的 payload（224 
 
 | 通道 | 怎么来 | 产物 | 用途 |
 |---|---|---|---|
-| 浏览器预览 | `docs/index.html`（样式与交互在 `docs/preview/`） | 网页 | 没有真机时先看界面、截图、做宣传物料 |
+| 浏览器预览 | `docs/index.html`（样式与交互在 `docs/app.css`、`docs/app.js`） | 网页 | 没有真机时先看界面、截图、做宣传物料 |
 | 手机真屏 | `vela-app` + `crates/vela-drm`（DRM/KMS，见第 11 节） | 1440×3200 面板 | 最终形态 |
 | 打包镜像 | `tools/pack-recovery.py` | recovery 镜像 | `fastboot boot` 临时进入 |
 
@@ -354,7 +354,7 @@ boot 能放下的东西只有原来以为的一半、切槽不是"改 2 个字�
 
 - Rust stable；Windows 上另需 MSVC BuildTools，交叉编译用 `aarch64-unknown-linux-musl` target
 - Python 3.11+（Pillow / fontTools / numpy），用来跑 `tools/*.py`
-- Node（`node --check docs/preview/app.js` 做语法检查，CI 里也跑这一条）
+- Node（`node --check docs/app.js` 做语法检查，CI 里也跑这一条）
 - adb / fastboot：任意 platform-tools，加进 `PATH`
 - 交叉编译不需要 NDK：`.cargo/config.toml` 里把 `linker` 指向 `rust-lld.exe`，musl target 自带 CRT。
 
@@ -690,7 +690,7 @@ adb shell 'cd /data/local/tmp/vela && VELA_FONTS_DIR=$PWD/fonts ./vela-app'
 ```
 
 当时那批数字是 `crates/vela-preview`（已移除）拿 PNG 导出来的，它和现在的 `vela-app` 共用
-`vela-ui` 同一块画布；PNG 导出这条路径随之一并去掉，要出图就用 `docs/preview/` 那套网页样式截图。
+`vela-ui` 同一块画布；PNG 导出这条路径随之一并去掉，要出图就用 `docs/index.html` 那套样式截图。
 
 在 Mi 11 Pro（mars，SM8350，Android 13）上实测：
 
@@ -796,7 +796,7 @@ cargo build --release --target aarch64-unknown-linux-musl -p vela-cli
 
 ### 宣传片
 
-仓库暂不附带宣传片。要做的话，用 `docs/preview/` 那套样式逐页截图，再用 ffmpeg 合成即可——
+仓库暂不附带宣传片。要做的话，用 `docs/index.html` 那套样式逐页截图，再用 ffmpeg 合成即可——
 成片的颜色、字体、间距和网页预览是同一份。
 
 ### 换标志

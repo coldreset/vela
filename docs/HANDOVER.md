@@ -1,16 +1,16 @@
 # Vela · 帆座：项目交接文档
 
-> **2026-12-09 起本仓库不再包含**：预览图与画廊（`docs/preview/`、`docs/index.html`）、
-> 宣传片（`docs/vela-promo.mp4`）、主机渲染工具（`crates/vela-preview`）与宣传片生成器
-> （`crates/vela-film`）。下文提到它们的地方都是历史记录；要看界面请在手机上运行，
-> 或用 `tools/pack-recovery.py` 打包后 `fastboot boot`。
+> **2026-12-09 起本仓库不再包含**：宣传片（`docs/vela-promo.mp4`）、主机渲染工具
+> （`crates/vela-preview`）与宣传片生成器（`crates/vela-film`）。下文提到它们的地方都是历史记录。
+>
+> 浏览器里看界面：[`docs/index.html`](index.html)（11 页，点得动，数据是样例）。
+> 但它**不是**模拟器：真值仍然只在手机上说，办法是用 `tools/pack-recovery.py` 打包后 `fastboot boot`。
 
 
 > 一份从零开始的 Android 恢复环境（recovery），先做界面，后做写入，最后上真机。
 > 本文件写给"接手这个仓库的人"：读完你能知道它是什么、哪些是真的、哪些是模拟、
 > 怎么跑、怎么改、以及下一步该做什么。
 
-- 仓库位置：`D:\Users\Administrator\Documents\deepseek-harness\default-workspace\vela`
 - 语言 / 许可：Rust · MIT（见 `LICENSE`）
 - 代码量：约 12,500 行 Rust，10 个 crate，32 个提交
 - 当前提交：`af7e67d port: the same renderer runs on the phone (aarch64-musl, no NDK)`
@@ -292,7 +292,7 @@ vela make-tiny   <file>                # 造一个带真数据的 payload（224 
 
 ## 10. 真机侦查（这台：Xiaomi Mi 11 Pro，代号 mars）
 
-用 `tools/platform-tools/adb.exe`（已下载在工作区 `tools/` 下），全部**只读**。实测值已经写成
+用 `tools/platform-tools/adb.exe`（把 platform-tools 解压到 `tools/` 下即可），全部**只读**。实测值已经写成
 `fixtures/mars.toml`——这是仓库里第一个来自硬件的真 fixture。
 
 | 项 | 实测 | 之前 mock 写的 | 结论 |
@@ -346,19 +346,21 @@ boot 能放下的东西只有原来以为的一半、切槽不是"改 2 个字�
 
 ## 12. 构建、工具链、验证
 
-### 环境（这台机器上的实际路径）
+### 环境
+
+下面用 `<...>` 表示按你自己机器填写的位置；参考值只是开发者的环境快照。
 
 ```powershell
-$env:PATH="D:\rust\cargo\bin;$env:PATH"
-$env:CARGO_HOME='D:\rust\cargo'; $env:RUSTUP_HOME='D:\rust\rustup'
-# rustc 1.100.0 stable-x86_64-pc-windows-msvc，MSVC BuildTools 17.14 在 D:\BuildTools
+$env:PATH="<CARGO_HOME>\bin;$env:PATH"
+$env:CARGO_HOME='<CARGO_HOME>'; $env:RUSTUP_HOME='<RUSTUP_HOME>'
+# rustc 1.100.0 stable（x86_64-pc-windows-msvc），MSVC BuildTools 17.14
 # 已安装 target：x86_64-pc-windows-msvc / aarch64-unknown-linux-musl / wasm32-unknown-unknown
 ```
 
-- Python（带 Pillow / fontTools / numpy）：`D:\DSH\dsh-runtimes\dsh-primary-runtime\dependencies\python\python.exe`
-- adb / fastboot：`D:\Users\Administrator\Documents\deepseek-harness\default-workspace\tools\platform-tools\`
+- Python 3.11+（带 Pillow / fontTools / numpy），用来跑 `tools/*.py`
+- adb / fastboot：任意 platform-tools 目录，加进 `PATH` 即可
 - Node 24（跑 `tools/*.mjs` 验证脚本）
-- 交叉编译不需要 NDK：`vela/.cargo/config.toml` 里把 `linker` 指向 `rust-lld.exe`，musl target 自带 CRT。
+- 交叉编译不需要 NDK：`.cargo/config.toml` 里把 `linker` 指向 `rust-lld.exe`，musl target 自带 CRT。
 
 ### 常用命令
 
@@ -624,8 +626,8 @@ ramdisk 里没有 `init` / `init.rc`、或已经有 `/vela` 时拒绝并说明�
 ## 15. 接手第一小时
 
 ```powershell
-cd D:\Users\Administrator\Documents\deepseek-harness\default-workspace\vela
-$env:PATH="D:\rust\cargo\bin;$env:PATH"; $env:CARGO_HOME='D:\rust\cargo'; $env:RUSTUP_HOME='D:\rust\rustup'
+cd <你的 vela 仓库>
+$env:PATH="<CARGO_HOME>\bin;$env:PATH"; $env:CARGO_HOME='<CARGO_HOME>'; $env:RUSTUP_HOME='<RUSTUP_HOME>'
 
 cargo test -q -p vela-core -p vela-ui -p vela-app -p vela-host   # 应该 202 个全绿
 ```
@@ -788,11 +790,11 @@ vela/
 
 ## 构建与预览
 
-需要 Rust（stable）+ MSVC 链接器。本机工具链装在 D 盘：
+需要 Rust（stable）+ MSVC 链接器。把下面两行换成你自己的工具链位置：
 
 ```powershell
-$env:PATH="D:\rust\cargo\bin;$env:PATH"
-$env:CARGO_HOME='D:\rust\cargo'; $env:RUSTUP_HOME='D:\rust\rustup'
+$env:PATH="<CARGO_HOME>\bin;$env:PATH"
+$env:CARGO_HOME='<CARGO_HOME>'; $env:RUSTUP_HOME='<RUSTUP_HOME>'
 cd vela
 
 cargo run -q -p vela-preview                       # 中文，3x，输出 target/preview

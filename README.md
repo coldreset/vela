@@ -1,60 +1,92 @@
-# Vela · 帆座
+<p align="center">
+  <img src="assets/brand/banner.png" alt="Vela · 帆座" width="100%">
+</p>
 
-[![License](https://img.shields.io/github/license/coldreset/vela)](LICENSE)
-[![Language](https://img.shields.io/badge/language-Rust-orange)](https://www.rust-lang.org/)
-[![Platform](https://img.shields.io/badge/platform-Android%20recovery-blue)]()
-[![真机验证](https://img.shields.io/badge/真机验证-只读已验%20·%20写入未验-yellow)](#验证状态)
+<h3 align="center">先把设备状态讲清楚，再动写入。</h3>
 
-**一个用 Rust 从零写的 Android 恢复环境（recovery）：先把设备状态讲清楚，再动写入。**
+<p align="center">
+  一个用 <b>Rust</b> 从零写的 Android 恢复环境（recovery）。<br>
+  刷进解锁过 Bootloader 的手机后，它把四件事摆在屏幕上：<br>
+  <b>在哪个槽位 · 盘上有什么 · 上一次改了什么 · 接下来会发生什么</b>。
+</p>
 
-Vela 刷进解锁过 Bootloader 的手机后使用。它不做"一键刷机"式的黑箱，
-而是把四件事摆在屏幕上：现在在哪个槽位、盘上有什么、上一次改了什么、接下来会发生什么。
+<p align="center">
+  <a href="https://github.com/coldreset/vela/actions/workflows/ci.yml"><img src="https://github.com/coldreset/vela/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/github/license/coldreset/vela?color=3BE3A8&label=license" alt="License"></a>
+  <img src="https://img.shields.io/badge/rust-stable-B7410E?logo=rust&logoColor=white" alt="Rust">
+  <img src="https://img.shields.io/badge/platform-Android%20recovery-56C8FF" alt="Platform">
+  <img src="https://img.shields.io/badge/%E7%9C%9F%E6%9C%BA%E9%AA%8C%E8%AF%81-%E5%8F%AA%E8%AF%BB%E5%B7%B2%E9%AA%8C%20%C2%B7%20%E5%86%99%E5%85%A5%E6%9C%AA%E9%AA%8C-FFB44D" alt="真机验证">
+</p>
 
-## 目录
+<p align="center">
+  <a href="https://coldreset.github.io/vela/"><b>在线预览界面 →</b></a>
+  　·　<a href="docs/HANDOVER.md">交接文档</a>
+  　·　<a href="docs/roadmap.md">路线图</a>
+  　·　<a href="THIRD_PARTY.md">第三方许可</a>
+</p>
 
-- [特性](#特性)
-- [快速开始](#快速开始)
-- [功能一览](#功能一览)
-- [验证状态](#验证状态)
-- [目录结构](#目录结构)
-- [字体与许可](#字体与许可)
-- [文档](#文档)
-- [参与贡献](#参与贡献)
-- [许可证](#许可证)
+---
 
-## 特性
+## 长什么样
 
-- **只读优先**：每一页读的都是设备的真实数据（槽位、分区、包、流水），不是演示数据。
-- **写入有闸门**：只有"非活动槽的物理分区"和"非 VABC 设备的 super 原地回填"允许写；
-  写之前先备份原块，失败自动回滚。
-- **先看后做**：任何写入都先出预演，再二次确认。
-- **做不了就说原因**：加密的 `/data`、VABC 的 super、缺件的 Wi-Fi，界面会写明缺什么，而不是假装成功。
-- **一份逻辑，两种出口**：同一套软件渲染器既能在主机上出图，也能在手机的 DRM 面板上跑。
-- **不依赖第三方打包工具**：recovery 镜像由仓库自带的 Python 工具打包。
+<p align="center">
+  <img src="assets/preview/home.png" width="200" alt="系统状态">
+  <img src="assets/preview/install.png" width="200" alt="安装系统">
+  <img src="assets/preview/transfer.png" width="200" alt="传输">
+</p>
+<p align="center">
+  <sub><b>系统状态</b>　真机读数，不是演示值　　<b>安装系统</b>　先预演，再写　　<b>传输</b>　续传与校验</sub>
+</p>
+
+<p align="center">
+  <img src="assets/preview/triage.png" width="200" alt="诊断台">
+  <img src="assets/preview/tools.png" width="200" alt="工具箱">
+  <img src="assets/preview/timeline.png" width="200" alt="变更记录">
+</p>
+<p align="center">
+  <sub><b>诊断台</b>　只给结论和证据　　<b>工具箱</b>　八个入口，各是一个浮层　　<b>变更记录</b>　写过的都能回滚</sub>
+</p>
+
+11 页，360×800 dp，中英双语。截图由 [`docs/preview/`](docs/index.html) 里的同一套样式渲染，
+颜色与间距直接来自 [`crates/vela-core/src/tokens.rs`](crates/vela-core/src/tokens.rs)，不另画一套。
+
+## 它是什么
+
+Vela 不做"一键刷机"式的黑箱。它先读，再问，最后才写：
+
+- **只读优先** — 每一页读的都是设备真实数据（槽位、分区、包、流水），不是演示数据。
+- **写入有闸门** — 只允许「非活动槽的物理分区」和「非 VABC 设备的 super 原地回填」；
+  写前先备份原块，失败自动回滚。
+- **先看后做** — 任何写入都先出预演（逐分区写什么、多大、可不可回滚），再二次确认。
+- **做不了就说原因** — 加密的 `/data`、VABC 的 super、缺件的 Wi-Fi，界面写明缺什么，而不是假装成功。
+- **一份逻辑，两种出口** — 同一套软件渲染器既能在主机上出图，也能在手机的 DRM 面板上跑。
+- **不依赖第三方打包工具** — recovery 镜像由仓库自带的 Python 工具打包。
 
 ## 快速开始
 
-### 环境要求
-
-- Rust（stable）
-- 中文字体：仓库**不携带**中文字体，需要自行把 `MiSans-Regular.ttf`、`MiSans-Medium.ttf`、
-  `MiSans-Semibold.ttf` 放到 `assets/fonts/`（原因见[字体与许可](#字体与许可)）
-
-### 构建与测试
+**环境**：Rust（stable）；中文字体需自备——仓库**不携带**中文字体，把
+`MiSans-Regular.ttf`、`MiSans-Medium.ttf`、`MiSans-Semibold.ttf` 放进 `assets/fonts/`
+（原因见[字体与许可](#字体与许可)）。
 
 ```bash
-cargo test -q -p vela-core -p vela-ui -p vela-app -p vela-host   # 202 个测试
-cargo build --release -p vela-drm --target aarch64-unknown-linux-musl   # 手机二进制
-cargo run -q -p vela-cli -- triage -d fixtures/mars.toml         # 不接手机也能跑诊断
+# 202 个测试，不接设备
+cargo test -q -p vela-core -p vela-ui -p vela-app -p vela-host
+
+# 手机二进制（静态链接 aarch64）
+cargo build --release -p vela-drm --target aarch64-unknown-linux-musl
+
+# 不接手机也能跑一遍诊断
+cargo run -q -p vela-cli -- triage -d fixtures/mars.toml
 ```
 
-### 打包到手机
+### 打包成 recovery 镜像
 
-`tools/pack-recovery.py` 把 Vela 打进 recovery ramdisk，由原厂 init 启动。
-它只读一个镜像文件、写一个镜像文件，**不碰任何分区**；是否刷入由你决定。
+[`tools/pack-recovery.py`](tools/pack-recovery.py) 把 Vela 塞进 recovery ramdisk，由原厂 init 启动。
+它只读一个镜像、写一个镜像，**不碰任何分区**；是否刷入由你决定。
 
 ```bash
-python tools/pack-recovery.py --inspect recovery.img            # 先看头信息
+python tools/pack-recovery.py --inspect recovery.img          # 先看头信息
+
 python tools/pack-recovery.py --base recovery.img \
     --vela target/aarch64-unknown-linux-musl/release/vela-drm \
     --fonts assets/fonts --out vela-recovery.img \
@@ -62,40 +94,46 @@ python tools/pack-recovery.py --base recovery.img \
     --seclabel u:r:recovery:s0
 ```
 
-用 `fastboot boot vela-recovery.img` 可以先临时启动验证，不写分区。
+先临时启动验证，不写分区：
+
+```bash
+fastboot boot vela-recovery.img
+```
+
+> 正式使用时镜像要写进 boot 分区：`fastboot boot` 在普通模式下用传入的 ramdisk，
+> 在 recovery 模式下用设备自己的 ramdisk。
 
 ## 功能一览
 
 | 页面 | 做什么 |
 |---|---|
 | 系统状态 | 槽位、电量、温度、存储、快捷入口、实时控制台 |
-| 安装系统 | 扫描 `/data/vela/in`，识别格式/大小/SHA，按当前设备出写入预演 |
-| 启动管理 | 选下次启动的系统，两次点击切换并重启 |
-| DSU 访客 | 安装 / 启用 / 停用 / 擦除 GSI 访客 |
-| 工具箱 | 备份与恢复、文件浏览、只读终端、USB 与 ADB、分区修复、内核日志、FBE 诊断 |
-| 设置 | 语言、时区、无线网络、重启、设备信息（含实际加载的字体） |
-| 诊断台 | 只读诊断与启动链 |
-| 变更记录 | 回滚池 + 改动流水 |
+| 安装系统 | 扫描 `/data/vela/in`，识别格式 / 大小 / SHA，按当前设备出写入预演 |
+| 写入预演 | 逐分区：写什么、多大、原块备份、可不可回滚、预估耗时 |
+| 正在安装 | 环形进度、速度、剩余时间、分区分项、`install.log` |
 | 传输 | 下载队列：续传 `.part`，sha256 对上才算可刷 |
-| 配方 | 恢复流程文件；只有签名校验通过的才能执行 |
+| 启动管理 | 选下次启动的系统（官方槽位 / DSU 访客），两次点击切换 |
+| DSU 访客 | 安装 / 启用 / 停用 / 擦除 GSI 访客，独立 userdata |
+| 工具箱 | 备份与恢复、文件浏览、只读终端、USB 与 ADB、分区修复、内核日志、FBE 诊断 |
+| 诊断台 | 只读诊断：结论 + 启动链 + 最多 3 条发现，可导出报告 |
+| 变更记录 | 回滚池（`/data/vela/backup`）+ 改动流水（`ledger.log`） |
+| 设置 | 语言、时区、无线网络、重启、设备只读信息 |
+
+写入之外还有「配方」：恢复流程写成一个文件，只有签名校验通过的才能执行。
 
 ## 验证状态
 
-开发机是 Xiaomi 11 Pro（mars，2 槽，VABC，AVB 关，FBE 开），2026-12-09 用 `fastboot boot` 启动打包镜像实测。
+开发机是 **Xiaomi 11 Pro**（`mars`，2 槽，VABC，AVB 关，FBE 开）。
+2026-12-09 用 `fastboot boot` 启动打包镜像实测。
 
-- **已在真机验证**：界面能起来并操作；文件浏览、内核日志、FBE 诊断、分区只读检查、诊断台、
-  变更记录空状态、时区、语言切换、USB 模式切换、只读终端（查看命令可执行，写入命令被拒绝）。
-- **本轮未能复验**：安装写入、备份与恢复、回滚、配方执行、下载队列。它们都要往 `/data` 落盘，
-  而当前测试镜像里 `/data` 是 FBE 加密、recovery 解不开，界面会如实拒绝。
-  项目早期曾在真机上验证过写入与恢复（`dtbo_b` 的 4 KiB 与整分区、`boot_b` 的 4 KiB 与 192 MiB），
-  记录在 [`docs/HANDOVER.md`](docs/HANDOVER.md)；那之后代码改动很大，本轮没有重新验证。
-- **按设计拒绝**：super / 逻辑分区写入（VABC 设备的逻辑分区只以 COW 快照存在）。
-- **依赖环境**：Wi-Fi 需要 recovery 里有无线网卡驱动、`wpa_supplicant`、`wpa_cli` 和 DHCP 客户端；
-  没有时，无线网络页会列明缺什么并拒绝扫描。
-- **本机限制**：`fastboot boot` 在普通模式下使用传入的 ramdisk，在 recovery 模式下使用设备自己的
-  ramdisk，所以正式镜像要作为 recovery 启动，必须写进 boot 分区。
+| | 内容 |
+|---|---|
+| ✅ 已验（真机） | 界面能起来并操作；文件浏览、内核日志、FBE 诊断、分区只读检查、诊断台、变更记录空状态、时区、语言切换、USB 模式切换、只读终端（查看可执行，写入被拒绝） |
+| ⏳ 本轮未复验 | 安装写入、备份与恢复、回滚、配方执行、下载队列——都要往 `/data` 落盘，而测试镜像里 `/data` 是 FBE 加密、recovery 解不开。项目早期在真机上验过写入与恢复（`dtbo_b` 的 4 KiB 与整分区、`boot_b` 的 4 KiB 与 192 MiB），记录在 [`docs/HANDOVER.md`](docs/HANDOVER.md)；之后代码改动很大，本轮没有重新验证 |
+| 🚫 按设计拒绝 | super / 逻辑分区写入（VABC 设备的逻辑分区只以 COW 快照存在） |
+| ⚠️ 依赖环境 | Wi-Fi 需要 recovery 里有无线网卡驱动、`wpa_supplicant`、`wpa_cli` 与 DHCP 客户端；没有时无线网络页会列明缺什么并拒绝扫描 |
 
-## 目录结构
+## 架构
 
 ```
 crates/vela-core     与渲染无关的真相：设计令牌、文案、状态
@@ -106,7 +144,24 @@ crates/vela-host     设备模型、包识别、写入计划、写入器、诊�
 crates/vela-drm      手机侧：DRM/KMS 输出与 evdev 输入
 crates/vela-cli      命令行：inspect / plan / apply / triage / recipe / fetch / update
 tools/               设备探测、recovery 打包、像素比对
-docs/                交接文档与路线图
+docs/                交接文档、路线图、网页版界面预览
+```
+
+界面遵循两条规矩：**数值照实显示；做不了的事要写明原因。**
+
+## 文档
+
+- [`docs/HANDOVER.md`](docs/HANDOVER.md) — 整体交接：所有功能、真假分级、真机实测、踩过的坑。
+- [`docs/roadmap.md`](docs/roadmap.md) — 路线图与差异化设计。
+- [`docs/index.html`](docs/index.html) — 网页版界面预览（11 页，可在浏览器里点）。
+- [`THIRD_PARTY.md`](THIRD_PARTY.md) — 全部第三方依赖与许可。
+
+## 参与贡献
+
+欢迎 Issue 与 Pull Request。改完请先跑一遍：
+
+```bash
+cargo test -q -p vela-core -p vela-ui -p vela-app -p vela-host
 ```
 
 ## 字体与许可
@@ -114,25 +169,10 @@ docs/                交接文档与路线图
 - `assets/fonts/JetBrainsMono-Regular.ttf` 是 JetBrains Mono（SIL OFL 1.1），随包附带
   [`assets/fonts/JetBrainsMono-OFL.txt`](assets/fonts/JetBrainsMono-OFL.txt)。
 - **中文字体不入库**：小米 MiSans 的许可要求注明使用、不得改编、不得再分发字体文件，
-  所以本仓库既不携带这三个文件，也不提供字体子集工具；界面会在"设置 → 设备信息 → 字体"里
-  写明它实际加载的字体。
-- 全部第三方依赖与许可见 [`THIRD_PARTY.md`](THIRD_PARTY.md)。
-
-## 文档
-
-- [`docs/HANDOVER.md`](docs/HANDOVER.md)：整体交接——所有功能、真假分级、真机实测、踩过的坑。
-- [`docs/roadmap.md`](docs/roadmap.md)：路线图。
-
-## 参与贡献
-
-欢迎提 Issue 与 Pull Request。改动前请先跑一遍测试：
-
-```bash
-cargo test -q -p vela-core -p vela-ui -p vela-app -p vela-host
-```
-
-界面遵循两条规矩：数值照实显示；做不了的事要写明原因。
-
-## 许可证
+  所以仓库既不携带这三个文件，也不提供字体子集工具；「设置 → 设备信息 → 字体」会写明实际加载了什么。
 
 代码以 **MIT** 授权，见 [`LICENSE`](LICENSE)。
+
+<p align="center">
+  <sub>VELA · 帆座 — 先把设备状态讲清楚，再动写入。</sub>
+</p>

@@ -173,16 +173,6 @@
 </section>
 
 <section>
-  <h2><b>Promo</b> · 宣传片 · 37.2s · 1080 × 1920</h2>
-  <p class="note">
-    画面：<code>cargo run --release -p vela-film</code> 逐帧渲染同一套页面（字幕层、屏幕层、标注层、时间轴都在一块
-    <code>Canvas</code> 上画），ffmpeg 编码。声音：<code>tools/score.py</code> 用 numpy 合成的铺底和弦、脉冲与转场音效——
-    没有一个外部素材，也没有版权问题。镜头之间的放大是真实重渲染（不同 scale 各画一遍），不是缩放位图。
-  </p>
-  <div class="sheet"><video src="preview/vela-promo.mp4" controls playsinline preload="metadata" style="width:100%;border-radius:18px"></video></div>
-</section>
-
-<section>
   <h2><b>Logo</b> · 六选一</h2>
   <p class="note">
     六个候选都在 0..1 单位网格上画，同一个 <code>logo::draw</code> 负责 13dp 状态栏、72dp 图标和 44dp+ 海报；

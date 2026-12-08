@@ -1,0 +1,12 @@
+[package]
+name = "vela-ui"
+description = "Software renderer and screens for the Vela recovery UI"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+vela-core.workspace = true
+tiny-skia.workspace = true
+fontdue.workspace = true

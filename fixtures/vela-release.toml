@@ -1,0 +1,28 @@
+# A release manifest for `vela update`.
+#
+# It is TOML on purpose: a person edits this by hand right before tagging, and
+# the parser refuses anything it does not understand (with a line number).
+#
+#   vela update --manifest fixtures/vela-release.toml --current 0.1.0
+#   vela update --dry-run
+#
+# Every artifact needs a url. size and sha256 are optional here, but `vela fetch`
+# only resumes and only verifies when it is given them, so a real manifest
+# should always carry both.
+
+[release]
+version = "0.2.0"
+channel = "stable"
+notes   = "配方来源、计划导出、断点下载与自更新"
+
+[[artifact]]
+kind   = "wasm"
+url    = "https://example.org/vela/0.2.0/vela_wasm.wasm"
+size   = "1.2MiB"
+sha256 = "0000000000000000000000000000000000000000000000000000000000000000"
+
+[[artifact]]
+kind   = "cli"
+url    = "https://example.org/vela/0.2.0/vela-0.2.0-x86_64-pc-windows-msvc.zip"
+size   = "2.4MiB"
+sha256 = "0000000000000000000000000000000000000000000000000000000000000000"

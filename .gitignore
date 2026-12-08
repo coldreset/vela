@@ -1,0 +1,11 @@
+/target
+**/*.rs.bk
+*.pdb
+__pycache__/
+*.pyc
+
+# CJK fonts are supplied by the builder; this repository does not
+# redistribute them, and the interface names whatever it loads.
+assets/fonts/MiSans-*.ttf
+assets/fonts/charset.txt
+assets/fonts/web/

@@ -1,0 +1,18 @@
+[package]
+name = "vela-drm"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Vela on the real panel: DRM/KMS output and evdev keys"
+
+[dependencies]
+
+# Everything real in this crate is unix-only (DRM/KMS + evdev). On Windows it
+# builds to a stub, so no dependencies are needed there at all.
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+vela-core = { path = "../vela-core" }
+vela-ui = { path = "../vela-ui" }
+vela-app = { path = "../vela-app" }
+vela-host = { path = "../vela-host" }
+vela-io = { path = "../vela-io" }

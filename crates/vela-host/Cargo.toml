@@ -1,0 +1,9 @@
+[package]
+name = "vela-host"
+description = "Vela's device model, package inspection, write planning and triage — everything that does not need a phone attached"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+vela-io = { path = "../vela-io" }

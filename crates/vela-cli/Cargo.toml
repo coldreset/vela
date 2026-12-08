@@ -1,0 +1,14 @@
+[package]
+name = "vela-cli"
+description = "Host-side Vela: inspect a package, preview or apply a write, run the triage rules — no phone required"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "vela"
+path = "src/main.rs"
+
+[dependencies]
+vela-host = { workspace = true }
+vela-io = { path = "../vela-io" }

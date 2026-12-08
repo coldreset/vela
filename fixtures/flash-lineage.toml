@@ -1,0 +1,40 @@
+# LineageOS 装到 b 槽，先备份原 boot，再切槽重启。
+# vela recipe fixtures/flash-lineage.toml -d fixtures/nezha.toml
+
+[recipe]
+name = "lineage-22.1 on nezha"
+summary = "把 LineageOS 装到 slot b，先备份 boot，再切槽"
+slot = 1
+
+[[step]]
+id = "guard"
+action = "require"
+codename = "nezha"
+
+[[step]]
+id = "keep-boot"
+action = "backup"
+target = "boot_{slot}"
+
+[[step]]
+id = "boot"
+action = "write"
+target = "boot_{slot}"
+source = "boot_lineage.img"
+bytes = "96MiB"
+
+[[step]]
+id = "system"
+action = "write"
+target = "super"
+source = "payload.bin"
+bytes = "2.8GiB"
+
+[[step]]
+id = "slot"
+action = "set_slot"
+slot = 1
+
+[[step]]
+id = "go"
+action = "reboot"

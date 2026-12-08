@@ -1,9 +1,10 @@
 # Vela · 帆座：项目交接文档
 
-> **2026-12-09 起本仓库不再包含**：宣传片（`docs/vela-promo.mp4`）、主机渲染工具
-> （`crates/vela-preview`）与宣传片生成器（`crates/vela-film`）。下文提到它们的地方都是历史记录。
+> **2026-12-09**：`crates/vela-preview` 与 `crates/vela-film` 已移除。前者留下的输出在
+> [`docs/index.html`](index.html)（画册：中 / 英 / 动效 / 光标 / 标志），下面提到它们的地方是历史记录。
+> 宣传片暂缺，重做时用同一套页面截图 + ffmpeg 合成即可。
 >
-> 浏览器里看界面：[`docs/index.html`](index.html)（11 页，点得动，数据是样例）。
+> 浏览器里看界面：[画册](index.html)（真实渲染图）或 [互动版](live/index.html)（能点，数据是样例）。
 > 但它**不是**模拟器：真值仍然只在手机上说，办法是用 `tools/pack-recovery.py` 打包后 `fastboot boot`。
 
 

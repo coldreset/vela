@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="assets/brand/banner.png" alt="Vela · 帆座" width="100%">
+  <img src="assets/brand/banner.png?v=2" alt="Vela · 帆座" width="100%">
 </p>
 
 <h3 align="center">先把设备状态讲清楚，再动写入。</h3>
@@ -30,18 +30,18 @@
 ## 长什么样
 
 <p align="center">
-  <img src="assets/preview/home.png" width="200" alt="系统状态">
-  <img src="assets/preview/install.png" width="200" alt="安装系统">
-  <img src="assets/preview/transfer.png" width="200" alt="传输">
+  <img src="assets/preview/home.png?v=2" width="200" alt="系统状态">
+  <img src="assets/preview/install.png?v=2" width="200" alt="安装系统">
+  <img src="assets/preview/transfer.png?v=2" width="200" alt="传输">
 </p>
 <p align="center">
   <sub><b>系统状态</b>　真机读数，不是演示值　　<b>安装系统</b>　先预演，再写　　<b>传输</b>　续传与校验</sub>
 </p>
 
 <p align="center">
-  <img src="assets/preview/triage.png" width="200" alt="诊断台">
-  <img src="assets/preview/tools.png" width="200" alt="工具箱">
-  <img src="assets/preview/timeline.png" width="200" alt="变更记录">
+  <img src="assets/preview/triage.png?v=2" width="200" alt="诊断台">
+  <img src="assets/preview/tools.png?v=2" width="200" alt="工具箱">
+  <img src="assets/preview/timeline.png?v=2" width="200" alt="变更记录">
 </p>
 <p align="center">
   <sub><b>诊断台</b>　只给结论和证据　　<b>工具箱</b>　八个入口，各是一个浮层　　<b>变更记录</b>　写过的都能回滚</sub>

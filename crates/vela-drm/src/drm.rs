@@ -1280,6 +1280,20 @@ pub fn run() {
     }
     app.apply_runtime(&probe::runtime());
     app.enable_system_commands();
+    match value("--page").as_deref() {
+        Some("home") => app.goto("home"),
+        Some("install") => app.goto("install"),
+        Some("plan") => app.goto("plan"),
+        Some("progress") => app.goto("progress"),
+        Some("transfer") => app.goto("transfer"),
+        Some("boot") => app.goto("boot"),
+        Some("storage") => app.goto("storage"),
+        Some("tools") => app.goto("tools"),
+        Some("triage") => app.goto("triage"),
+        Some("timeline") => app.goto("timeline"),
+        Some("settings") => app.goto("settings"),
+        _ => {}
+    }
     let uinput = if has("--uinput-touch") {
         match UinputTouch::create() {
             Some(touch) => {
@@ -1313,6 +1327,9 @@ pub fn run() {
     let mut last_tick = Instant::now();
     let mut frame = 0u32;
     let save_run = value("--save-run-frame");
+    let save_at: u32 = value("--save-frame-at")
+        .and_then(|s| s.parse().ok())
+        .unwrap_or(20);
     let mut wifi_poll = 120u32;
     loop {
         let tick_now = Instant::now();
@@ -1565,7 +1582,7 @@ pub fn run() {
         if frame % 120 == 0 {
             backlight_up();
         }
-        if frame == 20 {
+        if frame == save_at {
             if let Some(out) = save_run.as_deref() {
                 save_fb(ptr, pitch, width, height, out);
                 eprintln!("vela: saved run frame {out}");

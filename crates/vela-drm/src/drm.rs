@@ -44,18 +44,19 @@ const DRM_IOCTL_MODE_ADDFB: u32 = 0xAE;
 const DRM_IOCTL_MODE_DIRTYFB: u32 = 0xB1;
 const DRM_IOCTL_MODE_CREATE_DUMB: u32 = 0xB2;
 const DRM_IOCTL_MODE_MAP_DUMB: u32 = 0xB3;
-const DRM_IOCTL_SET_MASTER: c_int = (('d' as c_int) << 8) | 0x1e;
-const DRM_IOCTL_DROP_MASTER: c_int = (('d' as c_int) << 8) | 0x1f;
+const DRM_IOCTL_SET_MASTER: libc::Ioctl = ((b'd' as u64) << 8 | 0x1e) as libc::Ioctl;
+const DRM_IOCTL_DROP_MASTER: libc::Ioctl = ((b'd' as u64) << 8 | 0x1f) as libc::Ioctl;
 
 const DRM_MODE_CONNECTED: u32 = 1;
 const DRM_MODE_TYPE_PREFERRED: u32 = 1 << 3;
 const DRM_MODE_CONNECTOR_VIRTUAL: u32 = 15;
 const DRM_MODE_CONNECTOR_WRITEBACK: u32 = 20;
 
-/// `_IOWR('d', nr, struct)`. On musl the request word is a plain `c_int`, so the
-/// encoding is built as `u32` and cast at the call site.
-fn iowr(nr: u32, size: usize) -> c_int {
-    ((3u32 << 30) | ((size as u32) << 16) | ((b'd' as u32) << 8) | nr) as c_int
+/// `_IOWR('d', nr, struct)`. `libc::Ioctl` follows the platform ABI: it is
+/// `c_ulong` on glibc and `c_int` on musl/Android.
+fn iowr(nr: u32, size: usize) -> libc::Ioctl {
+    ((3u64 << 30) | ((size as u64) << 16) | ((b'd' as u64) << 8) | nr as u64)
+        as libc::Ioctl
 }
 
 #[repr(C)]
@@ -615,18 +616,19 @@ struct InputAbsinfo {
     resolution: i32,
 }
 
-fn eviocgabs(axis: u16) -> c_int {
-    // _IOR('E', 0x40 + axis, struct input_absinfo); on musl aarch64 ioctl
-    // takes the request word as c_int.
-    ((2u64 << 30) | (24u64 << 16) | (('E' as u64) << 8) | (0x40 + axis as u64)) as c_int
+fn eviocgabs(axis: u16) -> libc::Ioctl {
+    // _IOR('E', 0x40 + axis, struct input_absinfo); use libc's target-specific
+    // request type because glibc and musl expose different ioctl ABIs.
+    ((2u64 << 30) | (24u64 << 16) | ((b'E' as u64) << 8) | (0x40 + axis as u64))
+        as libc::Ioctl
 }
 
-const UI_SET_EVBIT: c_int = 0x40045564u32 as c_int; // _IOW('U', 100, int)
-const UI_SET_KEYBIT: c_int = 0x40045565u32 as c_int; // _IOW('U', 101, int)
-const UI_SET_ABSBIT: c_int = 0x40045567u32 as c_int; // _IOW('U', 103, int)
-const UI_ABS_SETUP: c_int = 0x401c5504u32 as c_int; // _IOW('U', 4, struct uinput_abs_setup)
-const UI_DEV_SETUP: c_int = 0x405c5503u32 as c_int; // _IOW('U', 3, struct uinput_setup)
-const UI_DEV_CREATE: c_int = 0x5501; // _IO('U', 1)
+const UI_SET_EVBIT: libc::Ioctl = 0x40045564u32 as libc::Ioctl; // _IOW('U', 100, int)
+const UI_SET_KEYBIT: libc::Ioctl = 0x40045565u32 as libc::Ioctl; // _IOW('U', 101, int)
+const UI_SET_ABSBIT: libc::Ioctl = 0x40045567u32 as libc::Ioctl; // _IOW('U', 103, int)
+const UI_ABS_SETUP: libc::Ioctl = 0x401c5504u32 as libc::Ioctl; // _IOW('U', 4, struct uinput_abs_setup)
+const UI_DEV_SETUP: libc::Ioctl = 0x405c5503u32 as libc::Ioctl; // _IOW('U', 3, struct uinput_setup)
+const UI_DEV_CREATE: libc::Ioctl = 0x5501; // _IO('U', 1)
 
 #[repr(C)]
 #[derive(Default)]

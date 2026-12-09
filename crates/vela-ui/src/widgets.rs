@@ -270,7 +270,7 @@ pub fn row_divider(c: &mut Canvas, x: f32, y: f32, w: f32) {
 /// A log line: coloured sigil, then mono text.
 pub fn log_line(c: &mut Canvas, x: f32, baseline: f32, level: Level, text: &str) {
     let (sigil, color) = match level {
-        Level::Cmd => ("$", MINT),
+        Level::Cmd => ("›", MINT),
         Level::Ok => ("✓", MINT),
         Level::Info => ("·", TEXT_DIM),
         Level::Warn => ("!", AMBER),

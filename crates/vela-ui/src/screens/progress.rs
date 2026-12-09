@@ -133,7 +133,7 @@ pub fn draw(c: &mut Canvas, st: &State, lang: Lang) {
     }
 
     let caret_y = ly + 56.0 + n as f32 * 21.0;
-    c.text("$", x + 14.0, caret_y, 10.5, Weight::Mono, MINT, 0.0);
+    c.text("›", x + 14.0, caret_y, 10.5, Weight::Mono, MINT, 0.0);
     c.rounded(x + 26.0, caret_y - 9.0, 6.0, 12.0, 1.5, MINT);
 
     widgets::nav(c, lang, 1);

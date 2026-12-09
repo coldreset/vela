@@ -325,7 +325,7 @@ fn console(c: &mut Canvas, st: &State, lang: Lang) {
 
     // prompt caret + memory readout
     let base = y + 128.0;
-    c.text("$", x + 14.0, base, 10.5, Weight::Mono, MINT, 0.0);
+    c.text("›", x + 14.0, base, 10.5, Weight::Mono, MINT, 0.0);
     c.rounded(x + 26.0, base - 9.0, 6.0, 12.0, 1.5, MINT);
     c.text_right(
         &format!(

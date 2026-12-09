@@ -1333,6 +1333,9 @@ pub fn run() {
         .and_then(|s| s.parse().ok())
         .unwrap_or(20);
     let mut wifi_poll = 120u32;
+    // power key arrives as Enter: one press belongs to the UI, two in a row quit
+    let mut power_streak = 0u32;
+    let mut last_power: Option<Instant> = None;
     loop {
         let tick_now = Instant::now();
         let tick_ms = tick_now.duration_since(last_tick).as_secs_f32() * 1000.0;
@@ -1598,7 +1601,19 @@ pub fn run() {
                 InputEvent::Key(k) => {
                     app.key(k);
                     if matches!(k, Key::Enter) && frame > 3 {
-                        quit = true;
+                        // 电源键在这里被当成 Enter：按一下只交给界面，
+                        // 连按两下（700ms 内）才退出 App，和 --seconds 之前的注释一致。
+                        let now = Instant::now();
+                        let recent = last_power
+                            .map(|t| now.duration_since(t) <= Duration::from_millis(700))
+                            .unwrap_or(false);
+                        power_streak = if recent { power_streak + 1 } else { 1 };
+                        last_power = Some(now);
+                        if power_streak >= 2 {
+                            quit = true;
+                        }
+                    } else {
+                        power_streak = 0;
                     }
                 }
                 InputEvent::Tap(x, y) => {

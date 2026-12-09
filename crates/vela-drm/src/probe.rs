@@ -1802,7 +1802,9 @@ fn mounted_devices() -> std::collections::BTreeSet<String> {
 }
 
 static FSCK_BUSY: AtomicBool = AtomicBool::new(false);
-static FSCK_OUT: Mutex<Option<Result<(i32, Vec<String>), String>>> = Mutex::new(None);
+/// Outcome of the last background check: exit status plus the lines it printed.
+type FsckOutcome = Result<(i32, Vec<String>), String>;
+static FSCK_OUT: Mutex<Option<FsckOutcome>> = Mutex::new(None);
 
 /// Run one filesystem check in the background. `repair` writes to the disk;
 /// without it the checker only reads. A mounted filesystem is always refused.

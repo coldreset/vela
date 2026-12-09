@@ -8,11 +8,11 @@
 //! * `--device`  print the probed DeviceSpec (properties, partitions, super). Read-only.
 //! * `--probe`   read the card's connectors/modes and print them. Touches nothing.
 //! * `--frame`   render into a dumb buffer, read it back, write a PNG. Proves the
-//!               buffers and the pixel conversion without changing the display.
+//!   buffers and the pixel conversion without changing the display.
 //! * `--run`     take the CRTC, put our frames on the panel, read volume/power keys,
-//!               and restore the previous CRTC state on exit. This one *does* own the
-//!               screen for as long as it runs, so SurfaceFlinger has to be stopped
-//!               first (the shell wrapper does that).
+//!   and restore the previous CRTC state on exit. This one *does* own the
+//!   screen for as long as it runs, so SurfaceFlinger has to be stopped
+//!   first (the shell wrapper does that).
 //!
 //! No libdrm, no drm-rs: the ioctls are hand-written against `linux/drm.h` so the
 //! binary stays a single static file that can be pushed to a phone.
@@ -835,7 +835,7 @@ impl Keys {
             if n <= 0 {
                 continue;
             }
-            for chunk in buf[..n as usize].chunks_exact(24) {
+            for chunk in buf[..n as usize].as_chunks::<24>().0 {
                 let kind = u16::from_ne_bytes([chunk[16], chunk[17]]);
                 let code = u16::from_ne_bytes([chunk[18], chunk[19]]);
                 let value = i32::from_ne_bytes([chunk[20], chunk[21], chunk[22], chunk[23]]);
@@ -1573,7 +1573,7 @@ pub fn run() {
         }
         drm.dirty_fb(fb_id);
         frame += 1;
-        if frame % 120 == 0 {
+        if frame.is_multiple_of(120) {
             backlight_up();
         }
         if frame == save_at {

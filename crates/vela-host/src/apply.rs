@@ -334,7 +334,15 @@ fn write_step(
     } else {
         step.segments.clone()
     };
-    let total: u64 = segments.iter().map(|s| s.len).sum();
+    let total = segments
+        .iter()
+        .try_fold(0u64, |total, segment| total.checked_add(segment.len));
+    let Some(total) = total else {
+        return Err((
+            io::Error::other("segment byte total overflows u64"),
+            part,
+        ));
+    };
     if total != step.bytes {
         return Err((
             io::Error::other(format!(
@@ -355,13 +363,22 @@ fn write_step(
         }
     };
     for s in &segments {
-        if s.dst_offset.saturating_add(s.len) > disk.size() {
+        let Some(end) = s.dst_offset.checked_add(s.len) else {
+            return Err((
+                io::Error::other(format!(
+                    "destination range overflows u64: offset={} len={}",
+                    s.dst_offset, s.len
+                )),
+                part,
+            ));
+        };
+        if end > disk.size() {
             return Err((
                 io::Error::other(format!(
                     "{disk_name} is {} bytes, segment wants {}..{}",
                     disk.size(),
                     s.dst_offset,
-                    s.dst_offset + s.len
+                    end
                 )),
                 part,
             ));
@@ -578,6 +595,47 @@ mod tests {
             set.insert(n, vela_io::MemoryDisk::new(size, 0xAA));
         }
         set
+    }
+
+    #[test]
+    fn overflowing_segment_total_is_rejected_before_writing() {
+        let dev = demo_nezha();
+        let mut disks = small_disks(&["boot"], 8192);
+        let mut plan = crate::plan::build(&facts(&[("boot", 4096)], false), &dev, 0);
+        plan.steps[0].segments = vec![
+            crate::plan::WriteSegment {
+                src_offset: 0,
+                dst_offset: 0,
+                len: u64::MAX,
+            },
+            crate::plan::WriteSegment {
+                src_offset: 0,
+                dst_offset: 0,
+                len: 1,
+            },
+        ];
+        let mut payload = PatternPayload::new();
+
+        let err = apply(&plan, &mut disks, &mut payload, &ApplyOpts::default()).unwrap_err();
+        assert!(err.to_string().contains("segment byte total overflows u64"));
+        assert_eq!(disks.get("boot").unwrap().written, 0);
+    }
+
+    #[test]
+    fn overflowing_destination_range_is_rejected_before_writing() {
+        let dev = demo_nezha();
+        let mut disks = small_disks(&["boot"], 8192);
+        let mut plan = crate::plan::build(&facts(&[("boot", 8)], false), &dev, 0);
+        plan.steps[0].segments = vec![crate::plan::WriteSegment {
+            src_offset: 0,
+            dst_offset: u64::MAX - 3,
+            len: 8,
+        }];
+        let mut payload = PatternPayload::new();
+
+        let err = apply(&plan, &mut disks, &mut payload, &ApplyOpts::default()).unwrap_err();
+        assert!(err.to_string().contains("destination range overflows u64"));
+        assert_eq!(disks.get("boot").unwrap().written, 0);
     }
 
     #[test]

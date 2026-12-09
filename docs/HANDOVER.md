@@ -9,10 +9,10 @@
 > 怎么跑、怎么改、以及下一步该做什么。
 
 - 语言 / 许可：Rust · MIT（见 `LICENSE`）
-- 代码量：约 12,500 行 Rust，10 个 crate，32 个提交
-- 当前提交：`af7e67d port: the same renderer runs on the phone (aarch64-musl, no NDK)`
-- 测试：103 个（`cargo test --workspace` 全绿）
-- 文档：`README.md`（介绍）、`docs/roadmap.md`（路线）、本文件（交接）
+- Workspace：7 个 crate（以根目录 Cargo.toml 的 workspace members 为准）
+- 当前提交：用 `git rev-parse --short HEAD` 查询；这里不固定记录提交号，避免文档随代码更新而过期
+- 测试：README 中的 202 个测试是 `vela-core` / `vela-ui` / `vela-app` / `vela-host` 的定向测试，不等同于 workspace 全量测试；CI 使用 `cargo test --workspace`
+- 文档：`README.md`（介绍与真机验证边界）、`docs/roadmap.md`（路线）、本文件（交接）
 
 ---
 
@@ -27,8 +27,8 @@
 | 界面（11 页，中英双语） | ✅ 完成 | 同一份 Rust 代码，能出 PNG、能跑浏览器、能在手机上算出像素 |
 | 交互状态机（焦点、页面、动作、模拟下载/写入） | ✅ 完成 | 键盘/鼠标/音量键共用一套 `Act` |
 | 宿主侧工具（识别包、预演计划、诊断、配方、下载、自更新） | ✅ 完成 | `vela` CLI；定向测试共 202 个全绿 |
-| 写入器（备份 → 写 → 失败回滚） | ✅ 文件/块设备后端 + 落盘备份 | 真机 dtbo_b / boot_b 物理分区全部验证；mars 真实 extents 的多逻辑分区文件写入/回滚已验；整包 OTA 未验证 |
-| 屏幕输出（DRM/KMS） | ✅ stock + root 域实测 | 1440×3200、88 帧、7 个输入设备、正常交还；已做成 root 模块 |
+| 写入器（备份 → 写 → 失败回滚） | ✅ 文件/块设备后端 + 落盘备份 | dtbo_b / boot_b 的真机写入与恢复属于历史验证；mars 真实 extents 的多逻辑分区文件写入/回滚已验；整包 OTA 未验证，当前设备复验边界以 README 为准 |
+| 屏幕输出（DRM/KMS） | ✅ 小米 11 Pro 临时启动验证 | README 记录 1440×3200 的帧缓冲实测；该结果不能外推到其他机型，设备兼容性需逐台验证 |
 | 安装页真实扫描/预演 | ✅ 只读真机验证 | 扫 `/data/vela/in`、识别格式/大小/SHA、按真实设备出计划；执行按钮明确“只读预演 · 不写入” |
 | 打包成可启动镜像（ramdisk） | 🟡 只读分析完成，未继续刷入 | `fastboot boot` 不用改过的 boot ramdisk；`vendor_boot` 只有模块/fstab、没有 init；自定义 PID1 在 GKI 机上等不到 DRM |
 | 真机刷写（fastboot flash） | 🟡 只在非活动槽做过可回滚实验 | dtbo_b / boot_b 写入与恢复通过；自定义 vela5 刷 boot_b 曾 bootloop，已用 stock 备份恢复 |
@@ -67,7 +67,7 @@ vela/
 │  ├─ vela-io        设备边界：BlockDevice / FrameSink trait + 内存实现
 │  ├─ vela-host      宿主能力：设备/包/计划/诊断/配方/下载/自更新
 │  ├─ vela-cli       `vela` 命令（11 个子命令）
-│  └─ vela-drm       真机屏幕：DRM/KMS + evdev（新，被 SELinux 挡住）
+│  └─ vela-drm       真机屏幕：DRM/KMS + evdev 输入（设备权限与 SELinux 行为需按机型验证）
 ├─ assets/
 │  ├─ brand/         README 用的横幅与社交预览图
 │  ├─ preview/       README 里的 11 页截图

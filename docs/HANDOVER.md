@@ -1,9 +1,5 @@
 # Vela · 帆座：项目交接文档
 
-> **2026-12-09**：`crates/vela-preview` 与 `crates/vela-film` 已移除。前者留下的输出在
-> [`docs/index.html`](index.html)（画册：中 / 英 / 动效 / 光标 / 标志），下面提到它们的地方是历史记录。
-> 宣传片暂缺，重做时用同一套页面截图 + ffmpeg 合成即可。
->
 > 浏览器里看界面：[画册](index.html)（真实渲染图）或 [互动版](live/index.html)（能点，数据是样例）。
 > 但它**不是**模拟器：真值仍然只在手机上说，办法是用 `tools/pack-recovery.py` 打包后 `fastboot boot`。
 
@@ -646,9 +642,6 @@ cargo test -q -p vela-core -p vela-ui -p vela-app -p vela-host   # 应该 202 �
 
 - 代码：MIT（`LICENSE`，`Copyright (c) 2026 Vela contributors`）。
 - 字体：MiSans（小米，免费商用）与 JetBrains Mono（OFL）——发布时保留 `assets/fonts/` 内的授权说明。
-- **与本项目最初参考的那个开源项目（kirklin/skyward）没有任何代码关系**：
-  所有代码自行实现，只依赖通用的、与项目无关的 crate（tiny-skia/fontdue/png/libc）。
-  动机与方法的独立性写在 `docs/roadmap.md` 的"独立性"一节。
 - 真机操作记录：本仓库对那台 Mi 11 Pro 的全部操作都是**只读**（`adb shell getprop/ls/cat/lpdump`），
   唯一写入是 `/data/local/tmp` 下的临时探测脚本，用完即删；没有任何分区被写过。
 

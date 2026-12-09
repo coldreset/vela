@@ -134,7 +134,7 @@ fastboot boot vela-recovery.img
 | ✅ 已验（真机） | 界面能起来并操作；文件浏览、内核日志、FBE 诊断、分区只读检查、诊断台、变更记录空状态、时区、语言切换、USB 模式切换、只读终端（查看可执行，写入被拒绝） |
 | ⏳ 本轮未复验 | 安装写入、备份与恢复、回滚、配方执行、下载队列——都要往 `/data` 落盘，而测试镜像里 `/data` 是 FBE 加密、recovery 解不开。项目早期在真机上验过写入与恢复（`dtbo_b` 的 4 KiB 与整分区、`boot_b` 的 4 KiB 与 192 MiB），记录在 [`docs/HANDOVER.md`](docs/HANDOVER.md)；之后代码改动很大，本轮没有重新验证 |
 | 🚫 按设计拒绝 | super / 逻辑分区写入（VABC 设备的逻辑分区只以 COW 快照存在） |
-| ⚠️ 依赖环境 | Wi-Fi 需要 recovery 里有无线网卡驱动、`wpa_supplicant`、`wpa_cli` 与 DHCP 客户端；没有时无线网络页会列明缺什么并拒绝扫描 |
+| ⚠️ 依赖环境 | Wi-Fi 需枚举到 wlan*、具备驱动/固件、wpa_supplicant、wpa_cli 与 ip；缺 DHCP 时仍可扫描，但不能完成 IP 连接。配置密码只写 /tmp/vela-wifi（0700/0600），重启清除，不依赖解密 /data |
 
 ## 架构
 

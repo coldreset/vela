@@ -8,7 +8,8 @@ use std::borrow::Cow;
 use std::collections::BTreeMap;
 use std::ffi::CString;
 use std::fs;
-use std::io::{Read, Seek, SeekFrom};
+use std::io::{Read, Seek, SeekFrom, Write};
+use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
@@ -22,9 +23,7 @@ use vela_core::{
 };
 use vela_host::device::{DeviceSpec, Partition};
 use vela_host::lp::parse_lpdump;
-use vela_host::package::{
-    detect, inspect_path, inspect_path_quick, AvbInfo, Format, PackageFacts,
-};
+use vela_host::package::{detect, inspect_path, inspect_path_quick, AvbInfo, Format, PackageFacts};
 use vela_host::probe::parse_cmdline;
 use vela_host::sha256::Sha256;
 use vela_io::{DiskMap, FileDisk};
@@ -63,7 +62,10 @@ pub fn device_spec() -> DeviceSpec {
         .as_ref()
         .map(|l| super_size.saturating_sub(l.used_bytes()))
         .unwrap_or(0);
-    let slot_suffix = props.get("ro.boot.slot_suffix").map(String::as_str).unwrap_or("");
+    let slot_suffix = props
+        .get("ro.boot.slot_suffix")
+        .map(String::as_str)
+        .unwrap_or("");
     let ab = cmd.slot.is_some() || slot_suffix == "_a" || slot_suffix == "_b";
     let active_slot = cmd.slot.unwrap_or(0);
     let locked = props.get("ro.boot.flash.locked").map(String::as_str) == Some("1");
@@ -175,9 +177,7 @@ fn get_props() -> BTreeMap<String, String> {
         .output()
         .or_else(|_| std::process::Command::new("getprop").output());
     match output {
-        Ok(out) if out.status.success() => {
-            parse_props(&String::from_utf8_lossy(&out.stdout))
-        }
+        Ok(out) if out.status.success() => parse_props(&String::from_utf8_lossy(&out.stdout)),
         _ => BTreeMap::new(),
     }
 }
@@ -228,7 +228,8 @@ fn is_whole_disk(name: &str) -> bool {
     false
 }
 
-fn blockdev_size(path: &Path) -> Option<u64> {    let output = std::process::Command::new("/system/bin/blockdev")
+fn blockdev_size(path: &Path) -> Option<u64> {
+    let output = std::process::Command::new("/system/bin/blockdev")
         .arg("--getsize64")
         .arg(path)
         .output()
@@ -382,8 +383,8 @@ pub fn apply_package(
         } else {
             Path::new("/dev/block/by-name").join(&step.target)
         };
-        let disk = FileDisk::open(&device_path)
-            .map_err(|e| format!("{}: {e}", device_path.display()))?;
+        let disk =
+            FileDisk::open(&device_path).map_err(|e| format!("{}: {e}", device_path.display()))?;
         disks.insert(&name, disk);
     }
 
@@ -398,8 +399,7 @@ pub fn apply_package(
     let applied = if facts.format == Format::Payload {
         // a payload is read from the file as it goes: only its header and
         // manifest ever sit in memory
-        let mut payload_disk =
-            FileDisk::open(source).map_err(|e| format!("open payload: {e}"))?;
+        let mut payload_disk = FileDisk::open(source).map_err(|e| format!("open payload: {e}"))?;
         let inner = vela_host::apply::PackagePayload::from_device(&mut payload_disk)
             .map_err(|e| format!("payload: {e}"))?;
         let mut payload = CountingPackage { inner, counter };
@@ -607,8 +607,8 @@ pub fn apply_recipe(
             ));
         }
         let device_path = Path::new("/dev/block/by-name").join(&step.target);
-        let disk = FileDisk::open(&device_path)
-            .map_err(|e| format!("{}: {e}", device_path.display()))?;
+        let disk =
+            FileDisk::open(&device_path).map_err(|e| format!("{}: {e}", device_path.display()))?;
         disks.insert(vela_host::device::strip_slot(&step.part), disk);
         sources.push((step.part.clone(), src));
     }
@@ -703,15 +703,121 @@ pub fn spawn_recipe_worker(path: &str) -> Result<(), String> {
     spawn_worker("--recipe-worker", path)
 }
 
-const WIFI_DIR: &str = "/data/vela/wifi";
-const WIFI_CONF: &str = "/data/vela/wifi/wpa_supplicant.conf";
-const WIFI_CTRL: &str = "/data/vela/wifi/ctrl";
-const WIFI_KNOWN: &str = "/data/vela/wifi/networks.tsv";
+// Recovery may not have decrypted or mounted /data. Wi-Fi credentials therefore
+// live only in this private, volatile directory and disappear on reboot.
+const WIFI_DIR: &str = "/tmp/vela-wifi";
+const WIFI_CONF: &str = "/tmp/vela-wifi/wpa_supplicant.conf";
+const WIFI_CTRL: &str = "/tmp/vela-wifi/ctrl";
+const WIFI_KNOWN: &str = "/tmp/vela-wifi/networks.tsv";
+
+fn ensure_wifi_runtime_dir() -> Result<(), String> {
+    let tmp = Path::new("/tmp");
+    let tmp_meta = fs::symlink_metadata(tmp).map_err(|error| format!("读取 /tmp 失败：{error}"))?;
+    if !tmp_meta.is_dir() || tmp_meta.file_type().is_symlink() {
+        return Err("Recovery 的 /tmp 不是普通目录，拒绝保存无线凭据".to_string());
+    }
+    let mounts = fs::read_to_string("/proc/mounts")
+        .map_err(|error| format!("读取 /proc/mounts 失败：{error}"))?;
+    if !vela_host::wifi::is_volatile_mount(&mounts, WIFI_DIR) {
+        return Err("Recovery 的 /tmp 不是易失性文件系统，拒绝保存无线凭据".to_string());
+    }
+    ensure_private_dir(Path::new(WIFI_DIR))
+}
+
+#[derive(Default)]
+struct WifiPrerequisites {
+    interface: Option<String>,
+    supplicant: Option<String>,
+    control_cli: Option<String>,
+    dhcp: Option<String>,
+    ip: Option<String>,
+}
+
+fn wifi_prerequisites() -> WifiPrerequisites {
+    WifiPrerequisites {
+        interface: wifi_iface(),
+        supplicant: supplicant_path(),
+        control_cli: wpa_cli_path(),
+        dhcp: dhcp_path(),
+        ip: ip_path(),
+    }
+}
+
+fn missing_wifi_prerequisites(found: &WifiPrerequisites, require_dhcp: bool) -> Vec<&'static str> {
+    let mut missing = Vec::new();
+    if found.interface.is_none() {
+        missing.push("阶段 1/4·接口枚举：/sys/class/net 下没有 wlan*；检查 Recovery 是否加载匹配的 Wi-Fi 驱动与固件");
+    }
+    if found.supplicant.is_none() {
+        missing.push("阶段 2/4·无线组件：缺少 wpa_supplicant");
+    }
+    if found.control_cli.is_none() {
+        missing.push("阶段 2/4·无线组件：缺少 wpa_cli");
+    }
+    if found.ip.is_none() {
+        missing.push("阶段 3/4·网络工具：缺少 ip 命令，无法启用网卡或读取 IPv4");
+    }
+    if require_dhcp && found.dhcp.is_none() {
+        missing.push("阶段 4/4·DHCP 地址获取：缺少 udhcpc/dhcpcd");
+    }
+    missing
+}
+
+/// Create a private real directory. Reject symlinks rather than following a
+/// path an untrusted /tmp entry could redirect.
+fn ensure_private_dir(path: &Path) -> Result<(), String> {
+    match fs::symlink_metadata(path) {
+        Ok(meta) => {
+            if meta.file_type().is_symlink() || !meta.is_dir() {
+                return Err(format!(
+                    "refusing non-directory or symlink: {}",
+                    path.display()
+                ));
+            }
+        }
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => match fs::create_dir(path) {
+            Ok(()) => {}
+            Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {}
+            Err(error) => return Err(format!("create {}: {error}", path.display())),
+        },
+        Err(error) => return Err(format!("inspect {}: {error}", path.display())),
+    }
+
+    let meta = fs::symlink_metadata(path)
+        .map_err(|error| format!("inspect {}: {error}", path.display()))?;
+    if meta.file_type().is_symlink() || !meta.is_dir() {
+        return Err(format!(
+            "refusing non-directory or symlink: {}",
+            path.display()
+        ));
+    }
+    fs::set_permissions(path, fs::Permissions::from_mode(0o700))
+        .map_err(|error| format!("chmod 0700 {}: {error}", path.display()))
+}
+
+/// Write credential-bearing files with owner-only permissions and no symlink
+/// following. The containing directory is also owner-only.
+fn write_private_file(path: &Path, contents: &[u8]) -> Result<(), String> {
+    let mut options = fs::OpenOptions::new();
+    options
+        .write(true)
+        .create(true)
+        .truncate(true)
+        .mode(0o600)
+        .custom_flags(libc::O_NOFOLLOW);
+    let mut file = options
+        .open(path)
+        .map_err(|error| format!("open private file {}: {error}", path.display()))?;
+    file.set_permissions(fs::Permissions::from_mode(0o600))
+        .map_err(|error| format!("chmod 0600 {}: {error}", path.display()))?;
+    file.write_all(contents)
+        .map_err(|error| format!("write private file {}: {error}", path.display()))
+}
 
 /// What the radio looks like from here, in the shape the UI wants it.
 pub struct WifiProbe {
     pub available: bool,
-    /// Which piece is missing when `available` is false.
+    /// A blocker for scanning, or a connection-stage warning such as missing DHCP.
     pub reason: String,
     pub enabled: bool,
     pub connected: bool,
@@ -773,6 +879,8 @@ fn dhcp_path() -> Option<String> {
         "/sbin/udhcpc",
         "/system/bin/dhcpcd",
         "/sbin/dhcpcd",
+        "/usr/sbin/dhcpcd",
+        "/usr/bin/dhcpcd",
         "/usr/sbin/udhcpc",
     ])
 }
@@ -818,45 +926,85 @@ fn known_networks() -> Vec<(String, Option<String>)> {
 }
 
 fn write_known(networks: &[(String, Option<String>)]) -> Result<(), String> {
-    fs::create_dir_all(WIFI_DIR).map_err(|e| format!("create {WIFI_DIR}: {e}"))?;
+    ensure_wifi_runtime_dir()?;
     let mut text = String::new();
     for (ssid, psk) in networks {
         text.push_str(&format!("{ssid}\t{}\n", psk.clone().unwrap_or_default()));
     }
-    fs::write(WIFI_KNOWN, text).map_err(|e| format!("write {WIFI_KNOWN}: {e}"))
+    write_private_file(Path::new(WIFI_KNOWN), text.as_bytes())
 }
 
 fn write_conf(networks: &[(String, Option<String>)]) -> Result<(), String> {
-    fs::create_dir_all(WIFI_CTRL).map_err(|e| format!("create {WIFI_CTRL}: {e}"))?;
+    ensure_wifi_runtime_dir()?;
+    ensure_private_dir(Path::new(WIFI_CTRL))?;
     let conf = vela_host::wifi::supplicant_conf(WIFI_CTRL, networks);
-    fs::write(WIFI_CONF, conf).map_err(|e| format!("write {WIFI_CONF}: {e}"))
+    write_private_file(Path::new(WIFI_CONF), conf.as_bytes())
 }
 
 /// Bring the interface up and make sure a supplicant is listening on it.
 fn wifi_ready(iface: &str) -> Result<(), String> {
-    if let Some(ip) = ip_path() {
-        let _ = run(&ip, &["link", "set", iface, "up"]);
-    }
+    let ip =
+        ip_path().ok_or_else(|| "阶段 3/4·网络工具：缺少 ip 命令，无法启用无线网卡".to_string())?;
+    let link_error = run(&ip, &["link", "set", iface, "up"]).err();
+
     if wpa_cli(iface, &["status"]).is_ok() {
         return Ok(());
     }
-    let supplicant = supplicant_path().ok_or_else(|| "没有 wpa_supplicant".to_string())?;
-    write_conf(&known_networks())?;
+    let supplicant = supplicant_path()
+        .ok_or_else(|| "阶段 2/4·无线组件：没有找到 wpa_supplicant".to_string())?;
+    wpa_cli_path().ok_or_else(|| "阶段 2/4·无线组件：没有找到 wpa_cli".to_string())?;
+    write_conf(&known_networks()).map_err(|error| format!("阶段 2/4·临时配置准备失败：{error}"))?;
+
+    let mut failures = Vec::new();
     for driver in ["nl80211", "wext"] {
-        let spawned = std::process::Command::new(&supplicant)
+        let output = std::process::Command::new(&supplicant)
             .args(["-B", "-i", iface, "-c", WIFI_CONF, "-D", driver])
-            .stdout(std::process::Stdio::null())
-            .stderr(std::process::Stdio::null())
-            .spawn();
-        if spawned.is_err() {
-            continue;
-        }
-        std::thread::sleep(Duration::from_millis(1500));
-        if wpa_cli(iface, &["status"]).is_ok() {
-            return Ok(());
+            .output();
+        match output {
+            Ok(result) if result.status.success() => {
+                let mut control_error = String::new();
+                for _ in 0..10 {
+                    match wpa_cli(iface, &["status"]) {
+                        Ok(_) => return Ok(()),
+                        Err(error) => control_error = error,
+                    }
+                    std::thread::sleep(Duration::from_millis(150));
+                }
+                failures.push(format!(
+                    "{driver}: 进程已启动但控制 socket 未就绪{}",
+                    if control_error.is_empty() {
+                        String::new()
+                    } else {
+                        format!(" ({control_error})")
+                    }
+                ));
+            }
+            Ok(result) => {
+                let stdout = String::from_utf8_lossy(&result.stdout);
+                let stderr = String::from_utf8_lossy(&result.stderr);
+                let detail = format!("{} {}", stdout.trim(), stderr.trim())
+                    .trim()
+                    .to_string();
+                failures.push(format!(
+                    "{driver}: {}",
+                    if detail.is_empty() {
+                        format!("退出码 {}", result.status.code().unwrap_or(-1))
+                    } else {
+                        detail
+                    }
+                ));
+            }
+            Err(error) => failures.push(format!("{driver}: 无法启动 ({error})")),
         }
     }
-    Err("wpa_supplicant 起不来".to_string())
+
+    if let Some(error) = link_error {
+        failures.push(format!("网卡置为 UP 失败: {error}"));
+    }
+    Err(format!(
+        "阶段 3/4·wpa_supplicant 启动失败；驱动后端尝试结果：{}",
+        failures.join("；")
+    ))
 }
 
 fn wifi_ip(iface: &str) -> Option<String> {
@@ -867,25 +1015,22 @@ fn wifi_ip(iface: &str) -> Option<String> {
 
 /// The state the UI shows. Cheap enough to poll a couple of times a second.
 pub fn wifi_probe() -> WifiProbe {
-    // every missing piece is named: "no radio" alone sends people looking for
-    // a driver when the tools are missing too
-    let mut missing: Vec<&str> = Vec::new();
-    if wifi_iface().is_none() {
-        missing.push("没有 wlan 网卡");
-    }
-    if supplicant_path().is_none() {
-        missing.push("没有 wpa_supplicant");
-    }
-    if wpa_cli_path().is_none() {
-        missing.push("没有 wpa_cli");
-    }
-    if dhcp_path().is_none() {
-        missing.push("没有 DHCP 客户端");
+    // Report each prerequisite separately: an enumerated wlan interface is
+    // not proof that the Recovery image also contains the required tools.
+    let found = wifi_prerequisites();
+    // Scanning can still prove that the radio/driver/supplicant work when
+    // DHCP is absent. DHCP is required only for a completed IP connection.
+    let mut missing: Vec<String> = missing_wifi_prerequisites(&found, false)
+        .into_iter()
+        .map(str::to_string)
+        .collect();
+    if let Err(error) = ensure_wifi_runtime_dir() {
+        missing.push(format!("阶段 2/4·凭据临时存储：{error}"));
     }
     if !missing.is_empty() {
         return WifiProbe {
             available: false,
-            reason: format!("{}，这台 recovery 连不了 Wi-Fi", missing.join("、")),
+            reason: missing.join("；"),
             enabled: false,
             connected: false,
             ssid: String::new(),
@@ -893,14 +1038,23 @@ pub fn wifi_probe() -> WifiProbe {
             signal: 0,
         };
     }
-    let iface = wifi_iface().unwrap_or_default();
-    let status = wpa_cli(&iface, &["status"])
+    let iface = found.interface.as_deref().unwrap_or_default();
+    let status = wpa_cli(iface, &["status"])
         .map(|text| vela_host::wifi::parse_supplicant_status(&text))
         .unwrap_or_default();
-    let ip = wifi_ip(&iface).or_else(|| status.ip.clone());
+    let ip = wifi_ip(iface).or_else(|| status.ip.clone());
+    let reason = if found.dhcp.is_none() {
+        missing_wifi_prerequisites(&found, true)
+            .last()
+            .copied()
+            .unwrap_or_default()
+            .to_string()
+    } else {
+        String::new()
+    };
     WifiProbe {
         available: true,
-        reason: String::new(),
+        reason,
         enabled: true,
         connected: status.connected(),
         ssid: status.ssid.clone().unwrap_or_default(),
@@ -911,12 +1065,47 @@ pub fn wifi_probe() -> WifiProbe {
 
 fn wifi_scan(iface: &str) -> Result<Vec<vela_host::wifi::ScanEntry>, String> {
     wifi_ready(iface)?;
-    wpa_cli(iface, &["scan"])?;
+    wpa_cli(iface, &["scan"]).map_err(|error| format!("无线扫描·scan 请求失败：{error}"))?;
     std::thread::sleep(Duration::from_millis(3000));
-    let text = wpa_cli(iface, &["scan_results"])?;
+    let text = wpa_cli(iface, &["scan_results"])
+        .map_err(|error| format!("无线扫描·读取 scan_results 失败：{error}"))?;
     let mut rows = vela_host::wifi::parse_scan_results(&text);
-    rows.sort_by(|a, b| b.signal.cmp(&a.signal));
+    rows.sort_by_key(|row| std::cmp::Reverse(row.signal));
     Ok(rows)
+}
+
+fn dhcp_args(program: &str, iface: &str) -> Vec<String> {
+    let name = Path::new(program)
+        .file_name()
+        .and_then(|name| name.to_str())
+        .unwrap_or_default();
+    if name.contains("dhcpcd") {
+        vec!["-q".to_string(), iface.to_string()]
+    } else {
+        vec![
+            "-i".to_string(),
+            iface.to_string(),
+            "-n".to_string(),
+            "-q".to_string(),
+        ]
+    }
+}
+
+fn run_dhcp(program: &str, iface: &str) -> Result<(), String> {
+    let args = dhcp_args(program, iface);
+    let output = std::process::Command::new(program)
+        .args(&args)
+        .output()
+        .map_err(|error| format!("启动 DHCP 客户端失败：{error}"))?;
+    if !output.status.success() {
+        let detail = String::from_utf8_lossy(&output.stderr).trim().to_string();
+        return Err(if detail.is_empty() {
+            format!("DHCP 客户端退出码 {}", output.status.code().unwrap_or(-1))
+        } else {
+            detail
+        });
+    }
+    Ok(())
 }
 
 fn wifi_join(iface: &str, ssid: &str, psk: &str) -> Result<(String, String), String> {
@@ -926,12 +1115,14 @@ fn wifi_join(iface: &str, ssid: &str, psk: &str) -> Result<(String, String), Str
         ssid,
         if psk.is_empty() { None } else { Some(psk) },
     );
-    write_known(&networks)?;
-    write_conf(&networks)?;
-    wpa_cli(iface, &["reconfigure"])?;
-    wpa_cli(iface, &["reconnect"])?;
+    write_known(&networks).map_err(|error| format!("阶段 2/4·无法保存临时网络配置：{error}"))?;
+    write_conf(&networks).map_err(|error| format!("阶段 2/4·无法写入 supplicant 配置：{error}"))?;
+    wpa_cli(iface, &["reconfigure"])
+        .map_err(|error| format!("阶段 3/4·supplicant 重新加载配置失败：{error}"))?;
+    wpa_cli(iface, &["reconnect"])
+        .map_err(|error| format!("阶段 3/4·supplicant 发起重连失败：{error}"))?;
 
-    // joining takes a moment; the address is what makes it count
+    // Joining takes a moment; the address is what makes it count.
     let mut joined = false;
     for _ in 0..15 {
         std::thread::sleep(Duration::from_millis(1000));
@@ -943,11 +1134,16 @@ fn wifi_join(iface: &str, ssid: &str, psk: &str) -> Result<(String, String), Str
         }
     }
     if !joined {
-        return Err(format!("{ssid} 没连上：密码不对或信号太弱"));
+        return Err(format!(
+            "阶段 3/4·无线关联失败：{ssid} 未进入 COMPLETED 状态；检查密码、信号强度和认证方式"
+        ));
     }
-    let dhcp = dhcp_path().ok_or_else(|| "没有 DHCP 客户端，拿不到地址".to_string())?;
-    let _ = run(&dhcp, &["-i", iface, "-n", "-q"]);
-    let ip = wifi_ip(iface).ok_or_else(|| "连上了但没有拿到地址".to_string())?;
+    let dhcp = dhcp_path()
+        .ok_or_else(|| "阶段 4/4·地址获取失败：Recovery 没有 udhcpc/dhcpcd".to_string())?;
+    run_dhcp(&dhcp, iface).map_err(|error| format!("阶段 4/4·DHCP 客户端执行失败：{error}"))?;
+    let ip = wifi_ip(iface).ok_or_else(|| {
+        "阶段 4/4·DHCP 已结束但没有读到 IPv4 地址；检查 DHCP lease 和 ip addr".to_string()
+    })?;
     Ok((ssid.to_string(), ip))
 }
 
@@ -964,12 +1160,18 @@ fn wifi_forget(iface: &str, ssid: &str) -> Result<(), String> {
 /// Start a Wi-Fi command on a worker thread; the answer arrives through
 /// [`wifi_take`]. Only one runs at a time.
 pub fn wifi_start(cmd: vela_app::WifiCmd) -> Result<(), String> {
+    let found = wifi_prerequisites();
+    let require_dhcp = matches!(&cmd, vela_app::WifiCmd::Connect { .. });
+    let missing = missing_wifi_prerequisites(&found, require_dhcp);
+    if !missing.is_empty() {
+        return Err(missing.join("；"));
+    }
     if WIFI_BUSY.swap(true, Ordering::SeqCst) {
         return Err("上一个 Wi-Fi 操作还没结束".to_string());
     }
-    let Some(iface) = wifi_iface() else {
+    let Some(iface) = found.interface else {
         WIFI_BUSY.store(false, Ordering::SeqCst);
-        return Err("没有找到 wlan 网卡".to_string());
+        return Err("阶段 1/4·接口枚举：没有找到 wlan 网卡".to_string());
     };
     std::thread::spawn(move || {
         let outcome = match cmd {
@@ -1038,7 +1240,10 @@ fn write_queue(entries: &[QueueEntry]) -> Result<(), String> {
     }
     let mut text = String::new();
     for entry in entries {
-        text.push_str(&format!("{}\t{}\t{}\n", entry.url, entry.sha256, entry.dest));
+        text.push_str(&format!(
+            "{}\t{}\t{}\n",
+            entry.url, entry.sha256, entry.dest
+        ));
     }
     fs::write(QUEUE_FILE, text).map_err(|e| format!("write queue: {e}"))
 }
@@ -1834,7 +2039,8 @@ fn dump(part: &str, device: &str) -> Result<Vec<String>, String> {
         done += n as u64;
         BACKUP_DONE.store(done, Ordering::Relaxed);
     }
-    out.sync_all().map_err(|e| format!("sync {}: {e}", tmp.display()))?;
+    out.sync_all()
+        .map_err(|e| format!("sync {}: {e}", tmp.display()))?;
     if done != size {
         return Err(format!("{device} gave {done} bytes, expected {size}"));
     }
@@ -1880,7 +2086,9 @@ fn restore(part: &str, path: &str) -> Result<Vec<String>, String> {
     let mut hasher = Sha256::new();
     let mut buf = vec![0u8; BACKUP_CHUNK];
     loop {
-        let n = src.read(&mut buf).map_err(|e| format!("read {path}: {e}"))?;
+        let n = src
+            .read(&mut buf)
+            .map_err(|e| format!("read {path}: {e}"))?;
         if n == 0 {
             break;
         }
@@ -1912,7 +2120,9 @@ fn restore(part: &str, path: &str) -> Result<Vec<String>, String> {
     BACKUP_DONE.store(0, Ordering::SeqCst);
     let mut written = 0u64;
     loop {
-        let n = src.read(&mut buf).map_err(|e| format!("read {path}: {e}"))?;
+        let n = src
+            .read(&mut buf)
+            .map_err(|e| format!("read {path}: {e}"))?;
         if n == 0 {
             break;
         }
@@ -1989,7 +2199,8 @@ pub fn list_dir(path: &str) -> Result<(String, Vec<FileEntry>), String> {
 }
 
 /// The first GSI-looking file in the install folder.
-pub fn find_dsu_candidate(dir: &str) -> Option<(String, String)> {    let entries = fs::read_dir(dir).ok()?;
+pub fn find_dsu_candidate(dir: &str) -> Option<(String, String)> {
+    let entries = fs::read_dir(dir).ok()?;
     let mut gz = None;
     let mut raw = None;
     for entry in entries.flatten() {
@@ -2031,7 +2242,11 @@ fn install_dsu(path: &str) -> Result<(), String> {
     let status = std::process::Command::new("/system/bin/gsi_tool")
         .arg("status")
         .output()
-        .or_else(|_| std::process::Command::new("gsi_tool").arg("status").output())
+        .or_else(|_| {
+            std::process::Command::new("gsi_tool")
+                .arg("status")
+                .output()
+        })
         .map_err(|e| format!("gsi_tool status: {e}"))?;
     let text = String::from_utf8_lossy(&status.stdout);
     if text.contains("installed") || text.contains("running") {
@@ -2039,7 +2254,9 @@ fn install_dsu(path: &str) -> Result<(), String> {
     }
     let free = data_space().map(|(_, free)| free).unwrap_or(0);
     const USERDATA: u64 = 8 * 1024 * 1024 * 1024;
-    let need = raw_size.saturating_add(USERDATA).saturating_add(2 * 1024 * 1024 * 1024);
+    let need = raw_size
+        .saturating_add(USERDATA)
+        .saturating_add(2 * 1024 * 1024 * 1024);
     if free < need {
         return Err(format!(
             "not enough space in /data: need {need} bytes, {free} free"
@@ -2353,7 +2570,9 @@ fn tz_source_present(tz: &str) -> bool {
     Path::new("/system/usr/share/zoneinfo/tzdata").exists()
         || Path::new("/apex/com.android.tzdata/etc/tz/tzdata").exists()
         || Path::new("/system/usr/share/zoneinfo").join(tz).exists()
-        || Path::new("/apex/com.android.tzdata/etc/tz").join(tz).exists()
+        || Path::new("/apex/com.android.tzdata/etc/tz")
+            .join(tz)
+            .exists()
 }
 
 /// Android 14 keeps every persisted property in one protobuf file. Entry is
@@ -2534,7 +2753,11 @@ pub fn usb_info() -> UsbInfo {
 
 /// Whether init on this recovery declares the named service.
 fn init_has_service(name: &str) -> bool {
-    for rc in ["/init.rc", "/system/etc/init/hw/init.rc", "/vendor/etc/init/hw/init.rc"] {
+    for rc in [
+        "/init.rc",
+        "/system/etc/init/hw/init.rc",
+        "/vendor/etc/init/hw/init.rc",
+    ] {
         if let Ok(text) = fs::read_to_string(rc) {
             if text.lines().any(|line| {
                 let line = line.trim();
@@ -2569,9 +2792,9 @@ fn usb_finish(result: Result<Vec<String>, String>) {
 pub fn spawn_usb(mode: &str) -> Result<(), String> {
     if mode.is_empty()
         || mode.len() > 64
-        || !mode
-            .bytes()
-            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || matches!(b, b',' | b'_' | b'-'))
+        || !mode.bytes().all(|b| {
+            b.is_ascii_lowercase() || b.is_ascii_digit() || matches!(b, b',' | b'_' | b'-')
+        })
     {
         return Err(format!("refusing USB mode '{mode}'"));
     }
@@ -2604,10 +2827,7 @@ fn switch_usb(mode: &str) -> Result<Vec<String>, String> {
         if !wants_adb {
             let _ = set_prop("ctl.stop", "adbd");
         }
-        lines.push(format!(
-            "adbd {}",
-            if wants_adb { "start" } else { "stop" }
-        ));
+        lines.push(format!("adbd {}", if wants_adb { "start" } else { "stop" }));
     } else if wants_adb {
         lines.push("no adbd service here; the cable will not show adb".to_string());
     }
@@ -2623,7 +2843,11 @@ fn switch_usb(mode: &str) -> Result<Vec<String>, String> {
     if state != mode {
         return Err(format!(
             "asked for {mode}, the gadget reports '{}'",
-            if state.is_empty() { "nothing".to_string() } else { state }
+            if state.is_empty() {
+                "nothing".to_string()
+            } else {
+                state
+            }
         ));
     }
     Ok(lines)
@@ -2717,7 +2941,13 @@ fn rollback_finish(result: Result<Vec<String>, String>) {
 }
 
 /// Put one saved region back where it came from, after checking its checksum.
-pub fn spawn_rollback(disk: &str, offset: u64, len: u64, path: &str, sha256: &str) -> Result<(), String> {
+pub fn spawn_rollback(
+    disk: &str,
+    offset: u64,
+    len: u64,
+    path: &str,
+    sha256: &str,
+) -> Result<(), String> {
     backup_name_ok(disk)?;
     if !path.starts_with(BACKUP_DIR) || path.contains("..") {
         return Err(format!("refusing {path}: not a backup file"));
@@ -2760,7 +2990,9 @@ fn rollback_region(
     let mut hasher = Sha256::new();
     let mut buf = vec![0u8; BACKUP_CHUNK];
     loop {
-        let n = src.read(&mut buf).map_err(|e| format!("read {path}: {e}"))?;
+        let n = src
+            .read(&mut buf)
+            .map_err(|e| format!("read {path}: {e}"))?;
         if n == 0 {
             break;
         }
@@ -2786,11 +3018,14 @@ fn rollback_region(
         ));
     }
     src.seek(SeekFrom::Start(0)).map_err(|e| e.to_string())?;
-    dst.seek(SeekFrom::Start(offset)).map_err(|e| e.to_string())?;
+    dst.seek(SeekFrom::Start(offset))
+        .map_err(|e| e.to_string())?;
 
     let mut written = 0u64;
     loop {
-        let n = src.read(&mut buf).map_err(|e| format!("read {path}: {e}"))?;
+        let n = src
+            .read(&mut buf)
+            .map_err(|e| format!("read {path}: {e}"))?;
         if n == 0 {
             break;
         }
@@ -2872,4 +3107,131 @@ pub fn dsu_ledger_poll() {
         "",
         true,
     );
+}
+
+#[cfg(test)]
+mod wifi_recovery_tests {
+    use super::*;
+    use std::os::unix::fs::{symlink, PermissionsExt};
+
+    fn test_dir(label: &str) -> std::path::PathBuf {
+        std::env::temp_dir().join(format!("vela-wifi-test-{}-{label}", std::process::id()))
+    }
+
+    #[test]
+    fn diagnostics_name_each_missing_recovery_prerequisite() {
+        let missing = missing_wifi_prerequisites(&WifiPrerequisites::default(), true);
+        assert_eq!(missing.len(), 5);
+        assert!(missing[0].contains("阶段 1/4"));
+        assert!(missing[0].contains("驱动与固件"));
+        assert!(missing[1].contains("wpa_supplicant"));
+        assert!(missing[2].contains("wpa_cli"));
+        assert!(missing[3].contains("ip 命令"));
+        assert!(missing[4].contains("DHCP"));
+    }
+
+    #[test]
+    fn complete_recovery_prerequisites_have_no_diagnostics() {
+        let found = WifiPrerequisites {
+            interface: Some("wlan0".to_string()),
+            supplicant: Some("/sbin/wpa_supplicant".to_string()),
+            control_cli: Some("/sbin/wpa_cli".to_string()),
+            dhcp: Some("/sbin/udhcpc".to_string()),
+            ip: Some("/sbin/ip".to_string()),
+        };
+        assert!(missing_wifi_prerequisites(&found, true).is_empty());
+    }
+
+    #[test]
+    fn missing_dhcp_does_not_block_scanning_but_blocks_connecting() {
+        let found = WifiPrerequisites {
+            interface: Some("wlan0".to_string()),
+            supplicant: Some("/sbin/wpa_supplicant".to_string()),
+            control_cli: Some("/sbin/wpa_cli".to_string()),
+            dhcp: None,
+            ip: Some("/sbin/ip".to_string()),
+        };
+        assert!(missing_wifi_prerequisites(&found, false).is_empty());
+
+        let connect_missing = missing_wifi_prerequisites(&found, true);
+        assert_eq!(connect_missing.len(), 1);
+        assert!(connect_missing[0].contains("DHCP"));
+    }
+
+    #[test]
+    fn volatile_storage_guard_rejects_persistent_tmp_mounts() {
+        assert!(!vela_host::wifi::is_volatile_mount(
+            "ext4 / ext4 rw 0 0\n",
+            WIFI_DIR
+        ));
+        assert!(vela_host::wifi::is_volatile_mount(
+            "tmpfs /tmp tmpfs rw 0 0\n",
+            WIFI_DIR
+        ));
+        assert!(!vela_host::wifi::is_volatile_mount(
+            "rootfs / rootfs rw 0 0\next4 /tmp ext4 rw 0 0\n",
+            WIFI_DIR
+        ));
+    }
+
+    #[test]
+    fn wifi_credentials_use_only_volatile_storage() {
+        assert!(WIFI_DIR.starts_with("/tmp/"));
+        assert!(!WIFI_DIR.starts_with("/data/"));
+        assert!(WIFI_CONF.starts_with(WIFI_DIR));
+        assert!(WIFI_KNOWN.starts_with(WIFI_DIR));
+        assert!(WIFI_CTRL.starts_with(WIFI_DIR));
+    }
+
+    #[test]
+    fn private_directory_is_mode_0700_and_symlinks_are_rejected() {
+        let base = test_dir("private-dir");
+        let _ = fs::remove_dir_all(&base);
+        fs::create_dir_all(&base).unwrap();
+        let private = base.join("private");
+        ensure_private_dir(&private).unwrap();
+        let mode = fs::symlink_metadata(&private).unwrap().permissions().mode() & 0o777;
+        assert_eq!(mode, 0o700);
+
+        let link = base.join("link");
+        symlink(&private, &link).unwrap();
+        assert!(ensure_private_dir(&link).is_err());
+        fs::remove_dir_all(base).unwrap();
+    }
+
+    #[test]
+    fn credential_file_is_mode_0600() {
+        let base = test_dir("private-file");
+        let _ = fs::remove_dir_all(&base);
+        fs::create_dir_all(&base).unwrap();
+        let path = base.join("wpa_supplicant.conf");
+        write_private_file(&path, b"network={}\n").unwrap();
+        let mode = fs::metadata(&path).unwrap().permissions().mode() & 0o777;
+        assert_eq!(mode, 0o600);
+        fs::remove_dir_all(base).unwrap();
+    }
+
+    #[test]
+    fn credential_file_writer_refuses_symlinks() {
+        let base = test_dir("private-file-symlink");
+        let _ = fs::remove_dir_all(&base);
+        fs::create_dir_all(&base).unwrap();
+        let target = base.join("target");
+        let link = base.join("link");
+        fs::write(&target, b"keep").unwrap();
+        symlink(&target, &link).unwrap();
+
+        assert!(write_private_file(&link, b"replace").is_err());
+        assert_eq!(fs::read(&target).unwrap(), b"keep");
+        fs::remove_dir_all(base).unwrap();
+    }
+
+    #[test]
+    fn dhcp_clients_receive_their_own_argument_conventions() {
+        assert_eq!(
+            dhcp_args("/sbin/udhcpc", "wlan0"),
+            vec!["-i", "wlan0", "-n", "-q"]
+        );
+        assert_eq!(dhcp_args("/sbin/dhcpcd", "wlan0"), vec!["-q", "wlan0"]);
+    }
 }

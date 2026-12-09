@@ -180,7 +180,7 @@ pub fn run(dev: &DeviceSpec, pkg: Option<&PackageFacts>) -> Triage {
             code: "fbe",
             level: Level::Ok,
             title: "userdata 已加密".into(),
-            detail: "解密走的是系统自带的 gatekeeper / keymint，没有自制实现。".into(),
+            detail: "FBE 已启用不代表 recovery 已解密；本构建尚未接入设备原厂凭据与 KeyMint 解锁链路，不能解锁 /data。".into(),
             evidence: "userdata · f2fs · fileencryption=aes-256-xts".into(),
         });
     } else {
@@ -217,7 +217,10 @@ pub fn run(dev: &DeviceSpec, pkg: Option<&PackageFacts>) -> Triage {
             } else {
                 "写入会直接覆盖当前系统，回滚只能靠备份块。".into()
             },
-            evidence: format!("slots={} · ab={} · active={}", dev.slots, dev.ab, dev.active_slot),
+            evidence: format!(
+                "slots={} · ab={} · active={}",
+                dev.slots, dev.ab, dev.active_slot
+            ),
         });
     }
 
@@ -289,14 +292,34 @@ mod tests {
     }
 
     #[test]
+    fn encrypted_userdata_does_not_claim_recovery_can_decrypt_it() {
+        let dev = crate::device::demo_nezha();
+        let t = run(&dev, None);
+        let finding = t
+            .findings
+            .iter()
+            .find(|f| f.code == "fbe")
+            .expect("FBE finding");
+        assert!(finding.detail.contains("recovery 已解密"));
+        assert!(finding.detail.contains("不能解锁 /data"));
+        assert!(!finding.detail.contains("解密走的是系统自带"));
+    }
+
+    #[test]
     fn demo_device_reports_two_problems() {
         // 41 MiB super free and 3/5 boot count are the demo numbers; AVB is on
         let mut dev = crate::device::demo_nezha();
         dev.avb = false;
         let t = run(&dev, None);
         assert_eq!(t.problems(), 2);
-        assert!(t.findings.iter().any(|f| f.code == "super_space" && f.level == Level::Warn));
-        assert!(t.findings.iter().any(|f| f.code == "avb" && f.level == Level::Warn));
+        assert!(t
+            .findings
+            .iter()
+            .any(|f| f.code == "super_space" && f.level == Level::Warn));
+        assert!(t
+            .findings
+            .iter()
+            .any(|f| f.code == "avb" && f.level == Level::Warn));
     }
 
     #[test]
@@ -341,7 +364,10 @@ mod tests {
             notes: Vec::new(),
         };
         let t = run(&dev, Some(&facts));
-        assert!(t.findings.iter().any(|f| f.code == "package" && f.level == Level::Err));
+        assert!(t
+            .findings
+            .iter()
+            .any(|f| f.code == "package" && f.level == Level::Err));
     }
 
     #[test]
@@ -349,6 +375,9 @@ mod tests {
         let mut dev = crate::device::demo_nezha();
         dev.slots = 1;
         let t = run(&dev, None);
-        assert!(t.findings.iter().any(|f| f.code == "slots" && f.level == Level::Err));
+        assert!(t
+            .findings
+            .iter()
+            .any(|f| f.code == "slots" && f.level == Level::Err));
     }
 }

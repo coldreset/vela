@@ -559,11 +559,14 @@ python tools/pixdiff.py                    # 手机 vs 主机渲染的像素差�
 ### Wi-Fi（已接，但依赖 recovery 里有没有件）
 
 不靠 Android 的 `cmd wifi`（recovery 里多半没有），改成 recovery 自己的做法：
-`vela-host/src/wifi.rs` 负责解析 `wpa_cli scan_results` / `status` / `ip addr` 和生成 `wpa_supplicant.conf`；
-手机侧 `probe::wifi_probe` 找 `wlan*` 网卡与 `wpa_supplicant` / `wpa_cli` / DHCP 客户端，缺哪一件就把原因写进
-`st.wifi.reason`，界面直接显示"这台 recovery 用不了 Wi-Fi：没有 wpa_supplicant"；
-`probe::wifi_start` 在工作线程里做扫描 / 连接（写配置 → reconfigure → 等 COMPLETED → DHCP → 读地址）/ 忘记，
-结果走进程内信箱，界面循环每 120 帧读一次真实状态。已知网络存在 `/data/vela/wifi/networks.tsv`。
+`vela-host/src/wifi.rs 负责解析 wpa_cli scan_results / status / ip addr 和生成 wpa_supplicant.conf；
+手机侧 probe::wifi_probe 分阶段检查 /sys/class/net/wlan*、wpa_supplicant / wpa_cli、ip 与 DHCP 客户端，
+缺项写进 st.wifi.reason：阶段 1 是接口/驱动/固件枚举，阶段 2 是 supplicant 组件，阶段 3 是网卡启用与
+supplicant 后端启动（保留 nl80211 / wext 的启动错误），阶段 4 是 DHCP 地址获取。
+probe::wifi_start 在工作线程里做扫描 / 连接（准备临时配置 → reconfigure → 等 COMPLETED → DHCP → 读地址）/ 忘记，
+并区分配置、无线关联、DHCP 与 IPv4 读取失败；结果走进程内信箱，界面循环每 120 帧读一次真实状态。
+扫描所需前置条件与 DHCP 分开：只有 DHCP 缺失时仍可扫描以验证无线驱动链路，但连接会在阶段 4 明确失败。配置、控制 socket 目录与已知网络清单现放 /tmp/vela-wifi/：只有确认 /tmp 实际由 tmpfs/ramfs/rootfs 支撑才允许写入；目录权限 0700、凭据文件权限 0600，且 update_config=0 禁止 supplicant 回写凭据，
+写凭据文件时不跟随符号链接。该目录是临时存储，Recovery 重启后网络清单和密码不会保留，不再依赖 /data 解密挂载。
 入口有三处：设置页"无线网络"行、传输页 Wi-Fi 卡、工具页连接行。
 **真机未实测**：之前在这台手机上试 Wi-Fi 是失败的，是否有 supplicant 与 Wi-Fi 固件要等 adb/fastboot 可用后验证。
 

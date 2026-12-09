@@ -167,6 +167,8 @@ fn status(c: &mut Canvas, st: &State, lang: Lang, x: f32, w: f32) {
         pick(lang, "正在扫描", "scanning")
     } else if !wifi.error.is_empty() {
         wifi.error.as_ref()
+    } else if !wifi.reason.is_empty() {
+        wifi.reason.as_ref()
     } else if wifi.connected {
         pick(lang, "已连接", "connected")
     } else {
@@ -176,6 +178,8 @@ fn status(c: &mut Canvas, st: &State, lang: Lang, x: f32, w: f32) {
         RED
     } else if wifi.connecting || wifi.scanning {
         CYAN
+    } else if !wifi.reason.is_empty() {
+        AMBER
     } else {
         TEXT_DIM
     };

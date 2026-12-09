@@ -25,7 +25,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicPtr, Ordering};
 use std::time::{Duration, Instant};
 
-use libc::{c_int, c_ulong, c_void};
+use libc::{c_int, c_void};
 use vela_app::{App, Key, SystemCmd};
 
 use crate::probe;
@@ -829,7 +829,7 @@ impl Keys {
             })
             .collect();
         let ms = timeout.as_millis() as c_int;
-        let rc = unsafe { libc::poll(pollfds.as_mut_ptr(), pollfds.len() as c_ulong, ms) };
+        let rc = unsafe { libc::poll(pollfds.as_mut_ptr(), pollfds.len() as libc::nfds_t, ms) };
         if rc <= 0 {
             return Vec::new();
         }

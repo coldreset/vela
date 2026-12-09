@@ -30,7 +30,12 @@ jobs:
       - name: cargo test
         run: cargo test --workspace --locked
 
-      - name: Build Android recovery binary (aarch64 musl)
+      - name: Check native Android target (aarch64)
+        run: |
+          rustup target add aarch64-linux-android
+          cargo check --locked --target aarch64-linux-android -p vela-drm
+
+      - name: Build static Linux recovery binary (aarch64 musl)
         run: |
           rustup target add aarch64-unknown-linux-musl
           rust_lld_dir="$(rustc --print sysroot)/lib/rustlib/$(rustc -vV | sed -n 's/^host: //p')/bin"

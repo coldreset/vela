@@ -3,6 +3,7 @@
 # Everything the renderer needs (tiny-skia, fontdue, ttf-parser) is pure Rust,
 # so there is no C toolchain in the loop — just a linker. rust-lld ships with
 # the toolchain and can link aarch64 Linux binaries, so no NDK is required.
+# Put the active rustup toolchain's host-specific `bin` directory on PATH.
 [target.aarch64-unknown-linux-musl]
-linker = "D:/rust/rustup/toolchains/stable-x86_64-pc-windows-msvc/lib/rustlib/x86_64-pc-windows-msvc/bin/rust-lld.exe"
+linker = "rust-lld"
 rustflags = ["-C", "link-self-contained=yes"]

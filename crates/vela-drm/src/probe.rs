@@ -2116,8 +2116,17 @@ fn reboot_now() -> Result<(), String> {
             }
         }
     }
-    // recovery is already root and may have no reboot binary
-    let rc = unsafe { libc::reboot(libc::LINUX_REBOOT_CMD_RESTART) };
+    // recovery is already root and may have no reboot binary. Android's libc
+    // does not expose `reboot(2)`, so use the Linux syscall ABI directly.
+    let rc = unsafe {
+        libc::syscall(
+            libc::SYS_reboot,
+            libc::LINUX_REBOOT_MAGIC1,
+            libc::LINUX_REBOOT_MAGIC2,
+            libc::LINUX_REBOOT_CMD_RESTART,
+            std::ptr::null::<libc::c_void>(),
+        )
+    };
     if rc == 0 {
         Ok(())
     } else {

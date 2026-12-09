@@ -28,7 +28,19 @@ jobs:
         uses: Swatinem/rust-cache@v2
 
       - name: cargo test
-        run: cargo test -q -p vela-core -p vela-ui -p vela-app -p vela-host
+        run: cargo test --workspace --locked
+
+      - name: Check native Android target (aarch64)
+        run: |
+          rustup target add aarch64-linux-android
+          cargo check --locked --target aarch64-linux-android -p vela-drm
+
+      - name: Build static Linux recovery binary (aarch64 musl)
+        run: |
+          rustup target add aarch64-unknown-linux-musl
+          rust_lld_dir="$(rustc --print sysroot)/lib/rustlib/$(rustc -vV | sed -n 's/^host: //p')/bin"
+          echo "$rust_lld_dir" >> "$GITHUB_PATH"
+          cargo build --locked --release -p vela-drm --target aarch64-unknown-linux-musl
 
       - name: check preview scripts
         run: node --check docs/app.js
@@ -36,6 +48,7 @@ jobs:
   lint:
     name: fmt + clippy
     runs-on: ubuntu-latest
+    # Keep legacy format/lint debt visible without blocking functional checks.
     continue-on-error: true
     steps:
       - uses: actions/checkout@v4
@@ -48,4 +61,4 @@ jobs:
 
       - run: cargo fmt --all -- --check
 
-      - run: cargo clippy -q -p vela-core -p vela-ui -p vela-app -p vela-host -- -D warnings
+      - run: cargo clippy --workspace --all-targets --locked -- -D warnings

@@ -13,9 +13,9 @@
 <p align="center">
   <a href="https://github.com/coldreset/vela/actions/workflows/ci.yml"><img src="https://github.com/coldreset/vela/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
   <a href="LICENSE"><img src="https://img.shields.io/github/license/coldreset/vela?color=3BE3A8&label=license" alt="License"></a>
-  <img src="https://img.shields.io/badge/rust-stable-B7410E?logo=rust&logoColor=white" alt="Rust">
-  <img src="https://img.shields.io/badge/platform-Android%20recovery-56C8FF" alt="Platform">
-  <img src="https://img.shields.io/badge/%E7%9C%9F%E6%9C%BA%E9%AA%8C%E8%AF%81-%E5%8F%AA%E8%AF%BB%E5%B7%B2%E9%AA%8C%20%C2%B7%20%E5%86%99%E5%85%A5%E6%9C%AA%E9%AA%8C-FFB44D" alt="真机验证">
+  <a href="https://github.com/coldreset/vela/blob/main/.github/workflows/ci.yml" title="构建与测试用的工具链：stable，见 ci.yml"><img src="https://img.shields.io/badge/rust-stable-B7410E?logo=rust&logoColor=white" alt="Rust"></a>
+  <a href="https://github.com/coldreset/vela/blob/main/docs/HANDOVER.md" title="平台与约束说明，见交接文档"><img src="https://img.shields.io/badge/platform-Android%20recovery-56C8FF" alt="Platform"></a>
+  <a href="#验证状态" title="哪些在真机上测过、哪些没测，见下表"><img src="https://img.shields.io/badge/%E7%9C%9F%E6%9C%BA%E9%AA%8C%E8%AF%81-%E5%8F%AA%E8%AF%BB%E5%B7%B2%E9%AA%8C%20%C2%B7%20%E5%86%99%E5%85%A5%E6%9C%AA%E9%AA%8C-FFB44D" alt="真机验证"></a>
 </p>
 
 <p align="center">

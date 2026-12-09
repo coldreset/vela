@@ -1329,6 +1329,7 @@ pub fn run() {
     // power key arrives as Enter: one press belongs to the UI, two in a row quit
     let mut power_streak = 0u32;
     let mut last_power: Option<Instant> = None;
+    let mut quit_reboot = false;
     loop {
         let tick_now = Instant::now();
         let tick_ms = tick_now.duration_since(last_tick).as_secs_f32() * 1000.0;
@@ -1600,6 +1601,7 @@ pub fn run() {
                         last_power = Some(now);
                         if power_streak >= 2 {
                             quit = true;
+                            quit_reboot = true;
                         }
                     } else {
                         power_streak = 0;
@@ -1680,4 +1682,12 @@ pub fn run() {
     guard.restore();
     drm.drop_master();
     println!("vela: {frame} frame(s) · panel handed back");
+
+    // A deliberate exit (double power press) must not leave a black panel
+    // behind: this ramdisk stopped the recovery UI before starting Vela, so
+    // nothing else would paint. Reboot instead of returning to a dead screen.
+    if quit_reboot {
+        println!("vela: 用户退出 · 重启设备");
+        let _ = probe::execute(SystemCmd::Reboot);
+    }
 }

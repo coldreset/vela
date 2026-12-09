@@ -16,7 +16,9 @@ fn main() {
     #[cfg(not(unix))]
     {
         eprintln!("vela-drm 只在 unix 上编译：它是给手机的 DRM/KMS + evdev 后端。");
-        eprintln!("交叉编译：cargo build --release --target aarch64-unknown-linux-musl -p vela-drm");
+        eprintln!(
+            "交叉编译：cargo build --release --target aarch64-unknown-linux-musl -p vela-drm"
+        );
         std::process::exit(2);
     }
 }

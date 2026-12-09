@@ -73,7 +73,10 @@ pub fn draw(c: &mut Canvas, mark: Mark, x: f32, y: f32, size: f32, fg: Rgba, acc
         }
         Mark::Star => {
             c.polygon(&[p(0.04, 0.96), p(0.52, 0.20), p(0.52, 0.96)], accent);
-            c.polygon(&[p(0.58, 0.96), p(0.96, 0.52), p(0.96, 0.96)], fg.fade(0.85));
+            c.polygon(
+                &[p(0.58, 0.96), p(0.96, 0.52), p(0.96, 0.96)],
+                fg.fade(0.85),
+            );
             // the three brightest stars of Vela, above the sail
             c.circle(x + 0.34 * size, y + 0.12 * size, 0.055 * size, fg);
             c.circle(x + 0.62 * size, y + 0.10 * size, 0.042 * size, fg.fade(0.8));
@@ -88,13 +91,27 @@ pub fn draw(c: &mut Canvas, mark: Mark, x: f32, y: f32, size: f32, fg: Rgba, acc
                     &[p(0.52, 0.04), p(0.72, 0.94), p(0.52, 0.94)],
                     accent.fade(0.62),
                 );
-                c.polygon(&[p(0.78, 0.94), p(0.96, 0.42), p(0.96, 0.94)], fg.fade(0.75));
+                c.polygon(
+                    &[p(0.78, 0.94), p(0.96, 0.42), p(0.96, 0.94)],
+                    fg.fade(0.75),
+                );
             }
         }
         Mark::Dial => {
-            c.circle_stroke(x + 0.5 * size, y + 0.5 * size, 0.43 * size, 0.075 * size, fg.fade(0.35));
+            c.circle_stroke(
+                x + 0.5 * size,
+                y + 0.5 * size,
+                0.43 * size,
+                0.075 * size,
+                fg.fade(0.35),
+            );
             // four dial ticks
-            for (a, len) in [(0.0_f32, 0.12_f32), (90.0, 0.09), (180.0, 0.12), (270.0, 0.09)] {
+            for (a, len) in [
+                (0.0_f32, 0.12_f32),
+                (90.0, 0.09),
+                (180.0, 0.12),
+                (270.0, 0.09),
+            ] {
                 let r0 = 0.43 - 0.02;
                 let r1 = r0 - len;
                 let rad = a.to_radians();
@@ -110,7 +127,10 @@ pub fn draw(c: &mut Canvas, mark: Mark, x: f32, y: f32, size: f32, fg: Rgba, acc
                 );
             }
             c.polygon(&[p(0.30, 0.72), p(0.50, 0.26), p(0.50, 0.72)], accent);
-            c.polygon(&[p(0.55, 0.72), p(0.72, 0.44), p(0.72, 0.72)], fg.fade(0.75));
+            c.polygon(
+                &[p(0.55, 0.72), p(0.72, 0.44), p(0.72, 0.72)],
+                fg.fade(0.75),
+            );
         }
         Mark::Vee => {
             c.polyline(
@@ -124,7 +144,14 @@ pub fn draw(c: &mut Canvas, mark: Mark, x: f32, y: f32, size: f32, fg: Rgba, acc
             // sail
             c.polygon(&[p(0.50, 0.02), p(0.92, 0.78), p(0.08, 0.78)], accent);
             // waterline
-            c.rounded(x + 0.02 * size, y + 0.86 * size, 0.96 * size, 0.09 * size, 0.045 * size, fg.fade(0.75));
+            c.rounded(
+                x + 0.02 * size,
+                y + 0.86 * size,
+                0.96 * size,
+                0.09 * size,
+                0.045 * size,
+                fg.fade(0.75),
+            );
         }
     }
 }
@@ -133,5 +160,13 @@ pub fn draw(c: &mut Canvas, mark: Mark, x: f32, y: f32, size: f32, fg: Rgba, acc
 pub fn lockup(c: &mut Canvas, mark: Mark, x: f32, baseline: f32, size: f32, tracking: f32) {
     draw(c, mark, x, baseline - size * 0.86, size, TEXT, MINT);
     let wx = x + size + 6.0;
-    c.text("VELA", wx, baseline, size * 1.06, crate::Weight::Mono, TEXT, tracking);
+    c.text(
+        "VELA",
+        wx,
+        baseline,
+        size * 1.06,
+        crate::Weight::Mono,
+        TEXT,
+        tracking,
+    );
 }

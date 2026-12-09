@@ -6,6 +6,42 @@
 //! "which network, is it open, what did we connect to" can be tested without a
 //! radio.
 
+/// Return true only when the most-specific mount covering path is volatile.
+pub fn is_volatile_mount(mounts: &str, path: &str) -> bool {
+    if !path.starts_with('/') {
+        return false;
+    }
+    let mut best: Option<(usize, bool)> = None;
+    for line in mounts.lines() {
+        let mut fields = line.split_whitespace();
+        let _source = match fields.next() {
+            Some(value) => value,
+            None => continue,
+        };
+        let mount_point = match fields.next() {
+            Some(value) => value.replace("\\040", " "),
+            None => continue,
+        };
+        let fs_type = match fields.next() {
+            Some(value) => value,
+            None => continue,
+        };
+        let covers = mount_point == "/"
+            || path == mount_point
+            || path
+                .strip_prefix(&mount_point)
+                .map(|suffix| suffix.starts_with('/'))
+                .unwrap_or(false);
+        if covers && best.map(|(len, _)| mount_point.len() > len).unwrap_or(true) {
+            best = Some((
+                mount_point.len(),
+                matches!(fs_type, "tmpfs" | "ramfs" | "rootfs"),
+            ));
+        }
+    }
+    best.map(|(_, volatile)| volatile).unwrap_or(false)
+}
+
 /// One row of `wpa_cli scan_results`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ScanEntry {
@@ -49,7 +85,9 @@ pub fn parse_scan_results(text: &str) -> Vec<ScanEntry> {
         let mut parts = line.split('\t');
         let Some(bssid) = parts.next() else { continue };
         // frequency sits between the bssid and the signal level
-        let Some(_frequency) = parts.next() else { continue };
+        let Some(_frequency) = parts.next() else {
+            continue;
+        };
         let Some(signal) = parts.next().and_then(|s| s.trim().parse::<i32>().ok()) else {
             continue;
         };
@@ -134,10 +172,10 @@ pub fn network_block(ssid: &str, psk: Option<&str>) -> String {
     out
 }
 
-/// The whole `wpa_supplicant.conf`: the control socket Vela talks through, and
-/// every network the user has joined.
+/// Volatile config only. update_config=0 prevents supplicant from writing
+/// runtime credentials back to this file.
 pub fn supplicant_conf(ctrl_interface: &str, networks: &[(String, Option<String>)]) -> String {
-    let mut out = format!("ctrl_interface={ctrl_interface}\nupdate_config=1\n");
+    let mut out = format!("ctrl_interface={ctrl_interface}\nupdate_config=0\n");
     for (ssid, psk) in networks {
         out.push_str(&network_block(ssid, psk.as_deref()));
     }
@@ -160,7 +198,10 @@ pub fn with_network(
 }
 
 /// The same list without `ssid`.
-pub fn without_network(networks: &[(String, Option<String>)], ssid: &str) -> Vec<(String, Option<String>)> {
+pub fn without_network(
+    networks: &[(String, Option<String>)],
+    ssid: &str,
+) -> Vec<(String, Option<String>)> {
     networks
         .iter()
         .filter(|(name, _)| name != ssid)
@@ -171,6 +212,29 @@ pub fn without_network(networks: &[(String, Option<String>)], ssid: &str) -> Vec
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn volatile_mount_detection_uses_the_most_specific_mount() {
+        assert!(is_volatile_mount(
+            "tmpfs /tmp tmpfs rw 0 0\n",
+            "/tmp/vela-wifi"
+        ));
+        assert!(is_volatile_mount("rootfs / rootfs rw 0 0\n", "/tmp"));
+        assert!(!is_volatile_mount("ext4 / ext4 rw 0 0\n", "/tmp"));
+        assert!(!is_volatile_mount(
+            "rootfs / rootfs rw 0 0\next4 /tmp ext4 rw 0 0\n",
+            "/tmp/vela-wifi",
+        ));
+        assert!(!is_volatile_mount("tmpfs /tmp tmpfs rw 0 0\n", "tmp/vela"));
+        assert!(!is_volatile_mount(
+            "tmpfs /tmp tmpfs rw 0 0\n",
+            "/tmpish/vela-wifi"
+        ));
+        assert!(is_volatile_mount(
+            "tmpfs /mnt/data\\040vol tmpfs rw 0 0\n",
+            "/mnt/data vol/vela-wifi"
+        ));
+    }
 
     const SCAN: &str = "bssid / frequency / signal level / flags / ssid\n\
 00:11:22:33:44:55\t2412\t-46\t[WPA2-PSK-CCMP][ESS]\tHomeNet\n\
@@ -190,9 +254,36 @@ aa:bb:cc:dd:ee:ff\t2412\t-91\t[WPA2-PSK-CCMP][ESS]\t\n";
 
     #[test]
     fn bars_follow_the_signal() {
-        assert_eq!(ScanEntry { bssid: String::new(), signal: -40, flags: String::new(), ssid: "x".into() }.bars(), 4);
-        assert_eq!(ScanEntry { bssid: String::new(), signal: -70, flags: String::new(), ssid: "x".into() }.bars(), 2);
-        assert_eq!(ScanEntry { bssid: String::new(), signal: -95, flags: String::new(), ssid: "x".into() }.bars(), 0);
+        assert_eq!(
+            ScanEntry {
+                bssid: String::new(),
+                signal: -40,
+                flags: String::new(),
+                ssid: "x".into()
+            }
+            .bars(),
+            4
+        );
+        assert_eq!(
+            ScanEntry {
+                bssid: String::new(),
+                signal: -70,
+                flags: String::new(),
+                ssid: "x".into()
+            }
+            .bars(),
+            2
+        );
+        assert_eq!(
+            ScanEntry {
+                bssid: String::new(),
+                signal: -95,
+                flags: String::new(),
+                ssid: "x".into()
+            }
+            .bars(),
+            0
+        );
     }
 
     #[test]
@@ -254,11 +345,15 @@ aa:bb:cc:dd:ee:ff\t2412\t-91\t[WPA2-PSK-CCMP][ESS]\t\n";
     #[test]
     fn the_conf_lists_every_network() {
         let conf = supplicant_conf(
-            "/data/vela/wifi/ctrl",
-            &[("HomeNet".to_string(), Some("secret".to_string())), ("OpenNet".to_string(), None)],
+            "/tmp/vela-wifi/ctrl",
+            &[
+                ("HomeNet".to_string(), Some("secret".to_string())),
+                ("OpenNet".to_string(), None),
+            ],
         );
-        assert!(conf.starts_with("ctrl_interface=/data/vela/wifi/ctrl\n"));
-        assert!(conf.contains("update_config=1"));
+        assert!(conf.starts_with("ctrl_interface=/tmp/vela-wifi/ctrl\n"));
+        assert!(conf.contains("update_config=0"));
+        assert!(!conf.contains("update_config=1"));
         assert_eq!(conf.matches("network={").count(), 2);
     }
 }

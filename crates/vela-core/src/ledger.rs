@@ -21,7 +21,11 @@ pub fn ledger_line(
     hash: &str,
     reversible: bool,
 ) -> String {
-    let hash: String = hash.chars().filter(|c| !c.is_whitespace()).take(12).collect();
+    let hash: String = hash
+        .chars()
+        .filter(|c| !c.is_whitespace())
+        .take(12)
+        .collect();
     let bytes = match bytes {
         Some(n) => n.to_string(),
         None => "-".to_string(),
@@ -105,7 +109,15 @@ mod tests {
 
     #[test]
     fn a_line_round_trips_with_its_copy() {
-        let line = ledger_line("09:41", "write_image", "local", "dtbo_b", Some(4096), "97ebd40c1234", true);
+        let line = ledger_line(
+            "09:41",
+            "write_image",
+            "local",
+            "dtbo_b",
+            Some(4096),
+            "97ebd40c1234",
+            true,
+        );
         let change = parse_ledger_line(&line).expect("a full record parses");
         assert_eq!(change.time, "09:41");
         assert_eq!(change.action.get(Lang::Zh), "写入镜像");
@@ -127,13 +139,23 @@ mod tests {
     #[test]
     fn a_truncated_or_broken_line_is_skipped() {
         assert!(parse_ledger_line("09:41\twrite_image\tlocal\tdtbo_b").is_none());
-        assert!(parse_ledger_line("09:41\twrite_image\tlocal\tdtbo_b\tnot-a-number\t\t1").is_none());
+        assert!(
+            parse_ledger_line("09:41\twrite_image\tlocal\tdtbo_b\tnot-a-number\t\t1").is_none()
+        );
         assert!(parse_ledger_line("").is_none());
     }
 
     #[test]
     fn tabs_and_newlines_in_a_target_cannot_break_the_format() {
-        let line = ledger_line("09:41", "restore", "backup", "boot\nb\t0", Some(1), "", false);
+        let line = ledger_line(
+            "09:41",
+            "restore",
+            "backup",
+            "boot\nb\t0",
+            Some(1),
+            "",
+            false,
+        );
         assert_eq!(line.lines().count(), 1);
         let change = parse_ledger_line(&line).expect("still one record");
         assert_eq!(change.target, "boot b 0");

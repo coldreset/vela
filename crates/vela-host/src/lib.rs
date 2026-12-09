@@ -19,6 +19,7 @@ pub mod apply;
 pub mod device;
 pub mod fetch;
 pub mod http;
+pub mod lp;
 pub mod package;
 pub mod payload;
 pub mod plan;
@@ -27,9 +28,8 @@ pub mod proto;
 pub mod recipe;
 pub mod release;
 pub mod sha256;
-pub mod term;
 pub mod sig;
-pub mod lp;
+pub mod term;
 pub mod triage;
 pub mod wifi;
 

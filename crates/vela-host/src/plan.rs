@@ -39,9 +39,13 @@ impl Action {
 pub enum Risk {
     Ok,
     /// Fits, but leaves less than 2% headroom.
-    Tight { free: u64 },
+    Tight {
+        free: u64,
+    },
     /// Does not fit at all.
-    NoSpace { free: u64 },
+    NoSpace {
+        free: u64,
+    },
     /// The device has no such partition (wrong codename, or a slot mismatch).
     Missing,
 }
@@ -179,7 +183,9 @@ fn build_impl(
             risk: if dev.data_free >= facts.size {
                 Risk::Ok
             } else {
-                Risk::NoSpace { free: dev.data_free }
+                Risk::NoSpace {
+                    free: dev.data_free,
+                }
             },
             reversible: false,
             disk: None,
@@ -289,19 +295,16 @@ fn build_impl(
                 step.target,
                 crate::format_size(free)
             )),
-            Risk::Missing => {
-                warnings.push(format!("{} 在设备上不存在：机型和包可能不匹配", step.target))
-            }
+            Risk::Missing => warnings.push(format!(
+                "{} 在设备上不存在：机型和包可能不匹配",
+                step.target
+            )),
             Risk::Ok => {}
         }
     }
 
     let write_bytes: u64 = steps.iter().map(|s| s.bytes).sum();
-    let backup_bytes: u64 = steps
-        .iter()
-        .filter(|s| s.reversible)
-        .map(|s| s.bytes)
-        .sum();
+    let backup_bytes: u64 = steps.iter().filter(|s| s.reversible).map(|s| s.bytes).sum();
     let eta_secs = (write_bytes / ASSUMED_BYTES_PER_SEC) as u32 + steps.len() as u32;
 
     Plan {
@@ -384,7 +387,8 @@ pub fn apply_gate(
     let vabc = dev.virtual_ab || layout.map(|l| l.virtual_ab()).unwrap_or(false);
     if vabc && plan.steps.iter().any(|step| wants_super(dev, step)) {
         return Err(
-            "这台设备是 VABC：逻辑分区只以 COW 快照存在，不能原地回填；这一版不写 super".to_string(),
+            "这台设备是 VABC：逻辑分区只以 COW 快照存在，不能原地回填；这一版不写 super"
+                .to_string(),
         );
     }
     if layout.is_none() && plan.steps.iter().any(|step| wants_super(dev, step)) {
@@ -407,8 +411,8 @@ pub fn apply_gate(
         }
         if step.disk.as_deref() == Some("super") {
             super_steps += 1;
-            let layout = layout
-                .ok_or_else(|| "没有读到 super 的分区表，不能写逻辑分区".to_string())?;
+            let layout =
+                layout.ok_or_else(|| "没有读到 super 的分区表，不能写逻辑分区".to_string())?;
             if dev.virtual_ab || layout.virtual_ab() {
                 return Err(format!(
                     "{}：这台设备是 VABC，逻辑分区只以 COW 快照存在，不能原地回填",
@@ -443,7 +447,10 @@ pub fn apply_gate(
         } else {
             physical_steps += 1;
             if dev.is_in_super(&step.target) {
-                return Err(format!("{}：它在 super 里，这一步没有给出 extent", step.target));
+                return Err(format!(
+                    "{}：它在 super 里，这一步没有给出 extent",
+                    step.target
+                ));
             }
             if !suffix.is_empty() && !step.target.ends_with(&suffix) {
                 return Err(format!("{}：不是非活动槽 {suffix} 的分区", step.target));
@@ -482,10 +489,7 @@ mod tests {
             sha256: "0".repeat(64),
             format,
             is_delta: false,
-            partitions: parts
-                .iter()
-                .map(|(n, b)| InnerPart::new(*n, *b))
-                .collect(),
+            partitions: parts.iter().map(|(n, b)| InnerPart::new(*n, *b)).collect(),
             expanded_bytes: parts.iter().map(|(_, b)| *b).sum(),
             notes: Vec::new(),
         }
@@ -688,7 +692,12 @@ Partition table:
     fn a_mapped_logical_partition_is_refilled_in_place() {
         let dev = refill_device();
         let layout = crate::lp::parse_lpdump(LAYOUT);
-        let plan = build_with_super(&facts(&[("system", 4096)], Format::RawImage), &dev, 0, &layout);
+        let plan = build_with_super(
+            &facts(&[("system", 4096)], Format::RawImage),
+            &dev,
+            0,
+            &layout,
+        );
         assert_eq!(
             apply_gate(&plan, &dev, Some(&layout), 0),
             Ok(ApplyKind::SuperRefill)
@@ -700,7 +709,12 @@ Partition table:
         let mut dev = refill_device();
         dev.virtual_ab = true;
         let layout = crate::lp::parse_lpdump(LAYOUT);
-        let plan = build_with_super(&facts(&[("system", 4096)], Format::RawImage), &dev, 0, &layout);
+        let plan = build_with_super(
+            &facts(&[("system", 4096)], Format::RawImage),
+            &dev,
+            0,
+            &layout,
+        );
         let err = apply_gate(&plan, &dev, Some(&layout), 0).expect_err("VABC");
         assert!(err.contains("VABC"), "{err}");
     }
@@ -710,7 +724,12 @@ Partition table:
         let mut dev = refill_device();
         dev.avb = true;
         let layout = crate::lp::parse_lpdump(LAYOUT);
-        let plan = build_with_super(&facts(&[("system", 4096)], Format::RawImage), &dev, 0, &layout);
+        let plan = build_with_super(
+            &facts(&[("system", 4096)], Format::RawImage),
+            &dev,
+            0,
+            &layout,
+        );
         let err = apply_gate(&plan, &dev, Some(&layout), 0).expect_err("AVB");
         assert!(err.contains("AVB"), "{err}");
     }
@@ -719,7 +738,12 @@ Partition table:
     fn an_image_bigger_than_the_partition_is_refused() {
         let dev = refill_device();
         let layout = crate::lp::parse_lpdump(LAYOUT);
-        let plan = build_with_super(&facts(&[("system", 8192)], Format::RawImage), &dev, 0, &layout);
+        let plan = build_with_super(
+            &facts(&[("system", 8192)], Format::RawImage),
+            &dev,
+            0,
+            &layout,
+        );
         // the planner already blocks it, and the gate says so in words
         let err = apply_gate(&plan, &dev, Some(&layout), 0).expect_err("too big");
         assert!(!err.is_empty());
@@ -729,7 +753,12 @@ Partition table:
     fn a_sparse_step_is_not_written_by_this_build() {
         let dev = refill_device();
         let layout = crate::lp::parse_lpdump(LAYOUT);
-        let plan = build_with_super(&facts(&[("system", 4096)], Format::Sparse), &dev, 0, &layout);
+        let plan = build_with_super(
+            &facts(&[("system", 4096)], Format::Sparse),
+            &dev,
+            0,
+            &layout,
+        );
         let err = apply_gate(&plan, &dev, Some(&layout), 0).expect_err("sparse");
         assert!(err.contains("不是写镜像"), "{err}");
     }

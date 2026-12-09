@@ -129,7 +129,10 @@ impl BlockDevice for MemoryDisk {
         if end > self.size() {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidInput,
-                format!("write {offset}..{end} past the end of {} bytes", self.size()),
+                format!(
+                    "write {offset}..{end} past the end of {} bytes",
+                    self.size()
+                ),
             ));
         }
         if let Some(at) = self.fail_at {
@@ -243,7 +246,9 @@ impl DiskMap {
     }
 
     pub fn get_disk(&mut self, name: &str) -> Option<&mut (dyn BlockDevice + '_)> {
-        self.disks.get_mut(name).map(|d| &mut **d as &mut (dyn BlockDevice + '_))
+        self.disks
+            .get_mut(name)
+            .map(|d| &mut **d as &mut (dyn BlockDevice + '_))
     }
 
     pub fn names(&self) -> impl Iterator<Item = &str> {
@@ -311,7 +316,9 @@ impl Default for DiskSet {
 
 impl DiskLookup for DiskSet {
     fn get(&mut self, name: &str) -> Option<&mut (dyn BlockDevice + '_)> {
-        self.disks.get_mut(name).map(|d| d as &mut (dyn BlockDevice + '_))
+        self.disks
+            .get_mut(name)
+            .map(|d| d as &mut (dyn BlockDevice + '_))
     }
 }
 

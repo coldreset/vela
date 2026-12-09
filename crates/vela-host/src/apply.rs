@@ -82,7 +82,9 @@ pub struct FilePayload {
 
 impl FilePayload {
     pub fn open(path: &std::path::Path) -> io::Result<Self> {
-        Ok(Self { file: File::open(path)? })
+        Ok(Self {
+            file: File::open(path)?,
+        })
     }
 }
 
@@ -152,7 +154,10 @@ impl<'a> PackagePayload<'a> {
     }
 
     pub fn ops_for(&self, part: &str) -> usize {
-        self.manifest.partition(part).map(|p| p.ops.len()).unwrap_or(0)
+        self.manifest
+            .partition(part)
+            .map(|p| p.ops.len())
+            .unwrap_or(0)
     }
 }
 
@@ -240,7 +245,16 @@ impl std::fmt::Display for ApplyError {
                     " — rollback incomplete"
                 }
             ),
-            _ => write!(f, "{}{}", self.source, if self.rolled_back { " — rolled back" } else { "" }),
+            _ => write!(
+                f,
+                "{}{}",
+                self.source,
+                if self.rolled_back {
+                    " — rolled back"
+                } else {
+                    ""
+                }
+            ),
         }
     }
 }
@@ -338,10 +352,7 @@ fn write_step(
         .iter()
         .try_fold(0u64, |total, segment| total.checked_add(segment.len));
     let Some(total) = total else {
-        return Err((
-            io::Error::other("segment byte total overflows u64"),
-            part,
-        ));
+        return Err((io::Error::other("segment byte total overflows u64"), part));
     };
     if total != step.bytes {
         return Err((
@@ -355,12 +366,7 @@ fn write_step(
 
     let disk = match disks.get(&disk_name) {
         Some(d) => d,
-        None => {
-            return Err((
-                io::Error::other(format!("no such disk: {disk_name}")),
-                part,
-            ))
-        }
+        None => return Err((io::Error::other(format!("no such disk: {disk_name}")), part)),
     };
     for s in &segments {
         let Some(end) = s.dst_offset.checked_add(s.len) else {
@@ -411,8 +417,7 @@ fn write_step(
                         disk.read_at(s.dst_offset + offset, &mut buf[..want])
                             .map_err(|e| (e, part.clone()))?;
                         hasher.update(&buf[..want]);
-                        out.write_all(&buf[..want])
-                            .map_err(|e| (e, part.clone()))?;
+                        out.write_all(&buf[..want]).map_err(|e| (e, part.clone()))?;
                         offset += want as u64;
                     }
                     out.sync_all().map_err(|e| (e, part.clone()))?;
@@ -581,7 +586,10 @@ mod tests {
             sha256: String::new(),
             format: Format::Payload,
             is_delta: delta,
-            partitions: parts.iter().map(|(n, b)| crate::package::InnerPart::new(*n, *b)).collect(),
+            partitions: parts
+                .iter()
+                .map(|(n, b)| crate::package::InnerPart::new(*n, *b))
+                .collect(),
             expanded_bytes: parts.iter().map(|(_, b)| *b).sum(),
             notes: Vec::new(),
         }
@@ -695,13 +703,16 @@ mod tests {
         let mut hasher = Sha256::new();
         hasher.update(&on_disk);
         assert_eq!(hasher.finish_hex(), applied.steps[0].sha256);
-        assert!(on_disk.iter().any(|b| *b != 0xAA), "the disk was not written");
+        assert!(
+            on_disk.iter().any(|b| *b != 0xAA),
+            "the disk was not written"
+        );
     }
 
     #[test]
     fn file_backups_are_written_and_can_be_restored() {
         use crate::payload::fixtures;
-        use vela_io::{FileDisk, DiskMap};
+        use vela_io::{DiskMap, FileDisk};
 
         let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("../../target/test-tmp")
@@ -797,7 +808,10 @@ mod tests {
         assert!(meta.contains("len=8"), "{meta}");
         // the checksum is of the original bytes, not of what was written
         let original = [0xAAu8; 8];
-        assert!(meta.contains(&crate::sha256::sha256_hex(&original)), "{meta}");
+        assert!(
+            meta.contains(&crate::sha256::sha256_hex(&original)),
+            "{meta}"
+        );
 
         drop(map);
         std::fs::remove_dir_all(&dir).unwrap();

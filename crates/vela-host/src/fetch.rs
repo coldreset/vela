@@ -54,7 +54,9 @@ impl FetchPlan {
 
     /// Bytes still to transfer.
     pub fn remaining(&self) -> u64 {
-        self.size.map(|s| s.saturating_sub(self.resume_from)).unwrap_or(0)
+        self.size
+            .map(|s| s.saturating_sub(self.resume_from))
+            .unwrap_or(0)
     }
 
     pub fn is_complete(&self) -> bool {
@@ -106,10 +108,7 @@ impl Transport for CurlTransport {
             .output()?;
         if !out.status.success() {
             let msg = String::from_utf8_lossy(&out.stderr);
-            return Err(io::Error::new(
-                io::ErrorKind::Other,
-                format!("curl failed: {}", msg.trim()),
-            ));
+            return Err(io::Error::other(format!("curl failed: {}", msg.trim())));
         }
         Ok(out.stdout)
     }
@@ -161,7 +160,10 @@ pub fn fetch_to<T: Transport>(
         if bytes.len() as u64 != want {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidData,
-                format!("expected {want} bytes for {start}-{end}, got {}", bytes.len()),
+                format!(
+                    "expected {want} bytes for {start}-{end}, got {}",
+                    bytes.len()
+                ),
             ));
         }
         file.write_all(&bytes)?;
@@ -205,7 +207,10 @@ pub fn verify(path: &Path, size: Option<u64>, sha256: Option<&str>) -> io::Resul
             want: want.to_ascii_lowercase(),
             got,
         }),
-        _ => Ok(Verified::Ok { bytes: got_len, sha256: got }),
+        _ => Ok(Verified::Ok {
+            bytes: got_len,
+            sha256: got,
+        }),
     }
 }
 
@@ -283,7 +288,9 @@ pub fn fetch_stream<T: StreamTransport>(
                 if got > want {
                     return Err(io::Error::new(
                         io::ErrorKind::InvalidData,
-                        format!("server sent more than the {want} bytes asked for from offset {start}"),
+                        format!(
+                            "server sent more than the {want} bytes asked for from offset {start}"
+                        ),
                     ));
                 }
             }
@@ -325,7 +332,10 @@ mod tests {
 
     impl Memory {
         fn new(data: Vec<u8>) -> Self {
-            Self { data, asked: RefCell::new(Vec::new()) }
+            Self {
+                data,
+                asked: RefCell::new(Vec::new()),
+            }
         }
     }
 
@@ -408,7 +418,10 @@ mod tests {
         let mut cb = |_: u64, _: Option<u64>| {};
         let out = fetch_to(&plan, &dest, &mem, &mut cb).unwrap();
         assert!(matches!(out, Verified::HashMismatch { .. }));
-        assert!(!dest.exists(), "unverified bytes must not take the final name");
+        assert!(
+            !dest.exists(),
+            "unverified bytes must not take the final name"
+        );
         assert!(FetchPlan::part_path(&dest).exists());
     }
 

@@ -235,7 +235,10 @@ fn asking_to_stop_keeps_the_part_file() {
     drop(handle);
 
     assert_eq!(out, FetchOutcome::Stopped { have: 0 });
-    assert!(FetchPlan::part_path(&dest).exists(), "a paused download keeps what it has");
+    assert!(
+        FetchPlan::part_path(&dest).exists(),
+        "a paused download keeps what it has"
+    );
     assert!(!dest.exists());
 }
 

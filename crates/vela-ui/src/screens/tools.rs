@@ -134,14 +134,7 @@ pub fn hits(st: &State, _lang: Lang) -> Vec<Hit> {
     let x = MARGIN;
     let w = SCREEN_W - MARGIN * 2.0;
     if st.show_files {
-        let mut v = vec![Hit::new(
-            0.0,
-            0.0,
-            SCREEN_W,
-            SCREEN_H,
-            0.0,
-            Act::CloseFiles,
-        )];
+        let mut v = vec![Hit::new(0.0, 0.0, SCREEN_W, SCREEN_H, 0.0, Act::CloseFiles)];
         let row_w = w - 16.0;
         let mut row = 0usize;
         if st.files_path.as_ref() != "/" {
@@ -195,8 +188,8 @@ pub fn hits(st: &State, _lang: Lang) -> Vec<Hit> {
             0.0,
             SCREEN_W,
         )
-            .into_iter()
-            .enumerate()
+        .into_iter()
+        .enumerate()
         {
             v.push(Hit::new(kx, ky, kw, kh, RADIUS_SM, Act::TermKey(i)));
         }
@@ -432,11 +425,35 @@ pub fn draw(c: &mut Canvas, st: &State, lang: Lang) {
         widgets::icon_tile(c, tx + 14.0, ty + 14.0, 34.0, 12.0, tint, tool.icon, 18.0);
         let badge = tool.badge.get(lang);
         if !badge.is_empty() {
-            c.text_right(badge, tx + tw - 14.0, ty + 28.0, 8.5, Weight::Mono, TEXT_FAINT, 0.6);
+            c.text_right(
+                badge,
+                tx + tw - 14.0,
+                ty + 28.0,
+                8.5,
+                Weight::Mono,
+                TEXT_FAINT,
+                0.6,
+            );
         }
-        c.text(tool.title.get(lang), tx + 14.0, ty + 66.0, 13.5, Weight::Medium, TEXT, 0.0);
+        c.text(
+            tool.title.get(lang),
+            tx + 14.0,
+            ty + 66.0,
+            13.5,
+            Weight::Medium,
+            TEXT,
+            0.0,
+        );
         let sub = c.ellipsize(tool.sub.get(lang), tw - 28.0, 9.0, Weight::Mono, 0.2);
-        c.text(&sub, tx + 14.0, ty + 84.0, 9.0, Weight::Mono, TEXT_FAINT, 0.2);
+        c.text(
+            &sub,
+            tx + 14.0,
+            ty + 84.0,
+            9.0,
+            Weight::Mono,
+            TEXT_FAINT,
+            0.2,
+        );
     }
 
     // ---- connections ----------------------------------------------------
@@ -477,8 +494,24 @@ pub fn draw(c: &mut Canvas, st: &State, lang: Lang) {
         let ry = card_y + 8.0 + 34.0 * i as f32;
         let mid = ry + 17.0;
         icons::draw(c, *icon, x + 17.0, mid - 8.0, 16.0, *color);
-        c.text(name, x + 45.0, mid + 4.4, 12.5, Weight::Medium, TEXT_MUTED, 0.2);
-        c.text_right(value, x + w - 16.0, mid + 4.0, 9.5, Weight::Mono, *color, 0.4);
+        c.text(
+            name,
+            x + 45.0,
+            mid + 4.4,
+            12.5,
+            Weight::Medium,
+            TEXT_MUTED,
+            0.2,
+        );
+        c.text_right(
+            value,
+            x + w - 16.0,
+            mid + 4.0,
+            9.5,
+            Weight::Mono,
+            *color,
+            0.4,
+        );
         if i + 1 < 3 {
             widgets::divider(c, x + 18.0, ry + 34.0, w - 36.0);
         }
@@ -504,7 +537,15 @@ fn kernel_log(c: &mut Canvas, st: &State, lang: Lang) {
         1.2,
     );
     let count = format!("{:02} LINES", st.kernel_log.len());
-    c.text_right(&count, x + w - 16.0, top + 24.0, 8.5, Weight::Mono, TEXT_FAINT, 0.8);
+    c.text_right(
+        &count,
+        x + w - 16.0,
+        top + 24.0,
+        8.5,
+        Weight::Mono,
+        TEXT_FAINT,
+        0.8,
+    );
     widgets::divider(c, x + 16.0, top + 34.0, w - 32.0);
 
     let mut y = top + 40.0;
@@ -548,20 +589,52 @@ fn file_browser(c: &mut Canvas, st: &State, lang: Lang) {
     widgets::card(c, x, top, w, h);
 
     let path = c.ellipsize(st.files_path.as_ref(), w - 90.0, 9.5, Weight::Mono, 0.0);
-    c.text(&path, x + 16.0, top + 24.0, 9.5, Weight::Mono, TEXT_MUTED, 0.5);
+    c.text(
+        &path,
+        x + 16.0,
+        top + 24.0,
+        9.5,
+        Weight::Mono,
+        TEXT_MUTED,
+        0.5,
+    );
     let count = format!("{:02}", st.files.len());
-    c.text_right(&count, x + w - 16.0, top + 24.0, 8.5, Weight::Mono, TEXT_FAINT, 0.8);
+    c.text_right(
+        &count,
+        x + w - 16.0,
+        top + 24.0,
+        8.5,
+        Weight::Mono,
+        TEXT_FAINT,
+        0.8,
+    );
     widgets::divider(c, x + 16.0, top + 34.0, w - 32.0);
 
     if let Some(err) = st.files_error.as_deref() {
         let line = c.ellipsize(err, w - 32.0, 9.0, Weight::Mono, 0.0);
-        c.text(&line, x + 16.0, FILE_TOP + 14.0, 9.0, Weight::Mono, TEXT_FAINT, 0.0);
+        c.text(
+            &line,
+            x + 16.0,
+            FILE_TOP + 14.0,
+            9.0,
+            Weight::Mono,
+            TEXT_FAINT,
+            0.0,
+        );
         return;
     }
 
     let mut row = 0usize;
     if st.files_path.as_ref() != "/" {
-        c.text("‹", x + 18.0, FILE_TOP + 17.5, 12.0, Weight::Mono, TEXT_FAINT, 0.0);
+        c.text(
+            "‹",
+            x + 18.0,
+            FILE_TOP + 17.5,
+            12.0,
+            Weight::Mono,
+            TEXT_FAINT,
+            0.0,
+        );
         c.text(
             pick(lang, "上级目录", "parent"),
             x + 34.0,
@@ -594,10 +667,26 @@ fn file_browser(c: &mut Canvas, st: &State, lang: Lang) {
         let color = if entry.dir { TEXT } else { TEXT_MUTED };
         c.text(&name, x + 18.0, ry + 17.5, 10.5, Weight::Mono, color, 0.1);
         if entry.dir {
-            c.text_right("›", x + w - 18.0, ry + 17.5, 12.0, Weight::Mono, TEXT_FAINT, 0.0);
+            c.text_right(
+                "›",
+                x + w - 18.0,
+                ry + 17.5,
+                12.0,
+                Weight::Mono,
+                TEXT_FAINT,
+                0.0,
+            );
         } else {
             let size = human_size(entry.size);
-            c.text_right(&size, x + w - 18.0, ry + 17.0, 8.5, Weight::Mono, TEXT_FAINT, 0.4);
+            c.text_right(
+                &size,
+                x + w - 18.0,
+                ry + 17.0,
+                8.5,
+                Weight::Mono,
+                TEXT_FAINT,
+                0.4,
+            );
         }
         if row + i + 1 < FILE_MAX_ROWS {
             widgets::divider(c, x + 18.0, ry + FILE_ROW, w - 36.0);
@@ -639,7 +728,15 @@ fn terminal(c: &mut Canvas, st: &State, lang: Lang) {
     } else {
         TEXT_FAINT
     };
-    c.text_right(&shell, x + w - 88.0, TERM_TOP + 24.0, 8.5, Weight::Mono, shell_color, 0.4);
+    c.text_right(
+        &shell,
+        x + w - 88.0,
+        TERM_TOP + 24.0,
+        8.5,
+        Weight::Mono,
+        shell_color,
+        0.4,
+    );
     widgets::mini_button(
         c,
         x + w - 76.0,
@@ -660,11 +757,19 @@ fn terminal(c: &mut Canvas, st: &State, lang: Lang) {
         // short lines: a long sentence is cut off long before it is read
         let lines = [
             (
-                pick(lang, "只读：只能运行查看类命令", "read-only: look-only commands"),
+                pick(
+                    lang,
+                    "只读：只能运行查看类命令",
+                    "read-only: look-only commands",
+                ),
                 TEXT_FAINT,
             ),
             (
-                pick(lang, "写入请走界面流程（有备份和确认）", "writes go through the guarded flows"),
+                pick(
+                    lang,
+                    "写入请走界面流程（有备份和确认）",
+                    "writes go through the guarded flows",
+                ),
                 TEXT_FAINT,
             ),
             (pick(lang, "试试：ls /data", "try: ls /data"), TEXT_MUTED),
@@ -737,15 +842,27 @@ fn fsck_status(st: &State, lang: Lang) -> (String, Rgba) {
         return (pick(lang, "运行中…", "running…").to_string(), AMBER);
     }
     match st.fsck_exit {
-        None => (pick(lang, "尚未运行", "not run yet").to_string(), TEXT_FAINT),
+        None => (
+            pick(lang, "尚未运行", "not run yet").to_string(),
+            TEXT_FAINT,
+        ),
         Some(0) if st.fsck_repair => (pick(lang, "修复完成", "repaired").to_string(), MINT),
-        Some(0) => (pick(lang, "干净 · 没有错误", "clean · no errors").to_string(), MINT),
+        Some(0) => (
+            pick(lang, "干净 · 没有错误", "clean · no errors").to_string(),
+            MINT,
+        ),
         Some(code) if st.fsck_repair => (
-            format!("{} {code}", pick(lang, "修复未完成 · 退出码", "repair incomplete · exit")),
+            format!(
+                "{} {code}",
+                pick(lang, "修复未完成 · 退出码", "repair incomplete · exit")
+            ),
             AMBER,
         ),
         Some(code) => (
-            format!("{} {code}", pick(lang, "发现错误 · 退出码", "errors found · exit")),
+            format!(
+                "{} {code}",
+                pick(lang, "发现错误 · 退出码", "errors found · exit")
+            ),
             AMBER,
         ),
     }
@@ -802,20 +919,44 @@ fn fsck(c: &mut Canvas, st: &State, lang: Lang) {
         let name = c.ellipsize(&target.name, w - 200.0, 11.0, Weight::Mono, 0.0);
         c.text(&name, x + 18.0, ry + 19.5, 11.0, Weight::Mono, TEXT, 0.0);
         let facts = format!("{} · {}", target.fs, human_size(target.size));
-        c.text_right(&facts, x + w - 84.0, ry + 19.0, 9.0, Weight::Mono, TEXT_DIM, 0.2);
+        c.text_right(
+            &facts,
+            x + w - 84.0,
+            ry + 19.0,
+            9.0,
+            Weight::Mono,
+            TEXT_DIM,
+            0.2,
+        );
         let (state, color) = if target.mounted {
             (pick(lang, "已挂载", "mounted"), AMBER)
         } else {
             (pick(lang, "未挂载", "unmounted"), TEXT_FAINT)
         };
-        c.text_right(state, x + w - 18.0, ry + 19.0, 9.0, Weight::Mono, color, 0.2);
+        c.text_right(
+            state,
+            x + w - 18.0,
+            ry + 19.0,
+            9.0,
+            Weight::Mono,
+            color,
+            0.2,
+        );
     }
 
     let out_top = fsck_out_top(st);
     let out_bottom = fsck_btn_y() - 14.0;
     widgets::divider(c, x + 16.0, out_top - 6.0, w - 32.0);
     let (status, status_color) = fsck_status(st, lang);
-    c.text(&status, x + 16.0, out_top + 12.0, 9.5, Weight::Mono, status_color, 0.2);
+    c.text(
+        &status,
+        x + 16.0,
+        out_top + 12.0,
+        9.5,
+        Weight::Mono,
+        status_color,
+        0.2,
+    );
 
     let mut y = out_top + 24.0;
     if let Some(error) = st.fsck_error.as_deref() {
@@ -827,12 +968,24 @@ fn fsck(c: &mut Canvas, st: &State, lang: Lang) {
         let start = st.fsck_lines.len().saturating_sub(max_lines);
         for line in st.fsck_lines[start..].iter() {
             let shown = c.ellipsize(line, w - 32.0, 8.5, Weight::Mono, 0.0);
-            c.text(&shown, x + 16.0, y + 9.0, 8.5, Weight::Mono, TEXT_MUTED, 0.0);
+            c.text(
+                &shown,
+                x + 16.0,
+                y + 9.0,
+                8.5,
+                Weight::Mono,
+                TEXT_MUTED,
+                0.0,
+            );
             y += line_h;
         }
         if st.fsck_lines.is_empty() && !st.fsck_running {
             c.text(
-                pick(lang, "先做只读检查，确认有问题再修复", "check read-only first, repair only if needed"),
+                pick(
+                    lang,
+                    "先做只读检查，确认有问题再修复",
+                    "check read-only first, repair only if needed",
+                ),
                 x + 16.0,
                 y + 9.0,
                 9.0,
@@ -877,10 +1030,16 @@ fn backup_status(st: &State, lang: Lang) -> (String, Rgba) {
         return (pick(lang, "写入中…", "writing…").to_string(), AMBER);
     }
     if st.backup_error.is_some() {
-        return (pick(lang, "失败 · 原因见下", "failed · see below").to_string(), AMBER);
+        return (
+            pick(lang, "失败 · 原因见下", "failed · see below").to_string(),
+            AMBER,
+        );
     }
     if st.backup_lines.is_empty() {
-        return (pick(lang, "选一项再开始", "pick one, then run").to_string(), TEXT_FAINT);
+        return (
+            pick(lang, "选一项再开始", "pick one, then run").to_string(),
+            TEXT_FAINT,
+        );
     }
     (pick(lang, "完成", "done").to_string(), MINT)
 }
@@ -949,7 +1108,11 @@ fn backup(c: &mut Canvas, st: &State, lang: Lang) {
     if bk_len(st) == 0 {
         c.text(
             if st.backup_restore {
-                pick(lang, "备份目录里还没有镜像", "no image in the backup folder yet")
+                pick(
+                    lang,
+                    "备份目录里还没有镜像",
+                    "no image in the backup folder yet",
+                )
             } else {
                 pick(lang, "没有可备份的分区", "nothing to dump")
             },
@@ -962,7 +1125,13 @@ fn backup(c: &mut Canvas, st: &State, lang: Lang) {
         );
     }
     if st.backup_restore {
-        for (i, file) in st.backup_files.iter().skip(base).take(BACKUP_PAGE).enumerate() {
+        for (i, file) in st
+            .backup_files
+            .iter()
+            .skip(base)
+            .take(BACKUP_PAGE)
+            .enumerate()
+        {
             let ry = bk_list_y() + BK_ROW * i as f32;
             if base + i == st.backup_selected {
                 c.rounded(
@@ -993,7 +1162,13 @@ fn backup(c: &mut Canvas, st: &State, lang: Lang) {
             c.text_right(tag, x + w - 18.0, ry + 17.0, 9.0, Weight::Mono, color, 0.2);
         }
     } else {
-        for (i, part) in st.backup_parts.iter().skip(base).take(BACKUP_PAGE).enumerate() {
+        for (i, part) in st
+            .backup_parts
+            .iter()
+            .skip(base)
+            .take(BACKUP_PAGE)
+            .enumerate()
+        {
             let ry = bk_list_y() + BK_ROW * i as f32;
             if base + i == st.backup_selected {
                 c.rounded(
@@ -1031,7 +1206,15 @@ fn backup(c: &mut Canvas, st: &State, lang: Lang) {
     let out_top = bk_out_top();
     widgets::divider(c, x + 16.0, out_top - 8.0, w - 32.0);
     let (status, status_color) = backup_status(st, lang);
-    c.text(&status, x + 16.0, out_top + 10.0, 9.5, Weight::Mono, status_color, 0.2);
+    c.text(
+        &status,
+        x + 16.0,
+        out_top + 10.0,
+        9.5,
+        Weight::Mono,
+        status_color,
+        0.2,
+    );
     if st.backup_running || st.backup_total > 0 {
         let frac = if st.backup_total > 0 {
             (st.backup_written as f32 / st.backup_total as f32).clamp(0.0, 1.0)
@@ -1044,7 +1227,15 @@ fn backup(c: &mut Canvas, st: &State, lang: Lang) {
             human_size(st.backup_written),
             human_size(st.backup_total)
         );
-        c.text_right(&counts, x + w - 16.0, out_top + 10.0, 9.0, Weight::Mono, TEXT_DIM, 0.2);
+        c.text_right(
+            &counts,
+            x + w - 16.0,
+            out_top + 10.0,
+            9.0,
+            Weight::Mono,
+            TEXT_DIM,
+            0.2,
+        );
     }
 
     let mut y = out_top + 34.0;
@@ -1058,14 +1249,30 @@ fn backup(c: &mut Canvas, st: &State, lang: Lang) {
         let start = st.backup_lines.len().saturating_sub(max_lines);
         for line in st.backup_lines[start..].iter() {
             let shown = c.ellipsize(line, w - 32.0, 8.5, Weight::Mono, 0.0);
-            c.text(&shown, x + 16.0, y + 9.0, 8.5, Weight::Mono, TEXT_MUTED, 0.0);
+            c.text(
+                &shown,
+                x + 16.0,
+                y + 9.0,
+                8.5,
+                Weight::Mono,
+                TEXT_MUTED,
+                0.0,
+            );
             y += line_h;
         }
     }
 
     if bk_pages(st) > 1 {
         let py = bk_pager_y();
-        widgets::mini_button(c, x + 12.0, py, 64.0, 24.0, pick(lang, "‹ 上页", "‹ prev"), TEXT_MUTED);
+        widgets::mini_button(
+            c,
+            x + 12.0,
+            py,
+            64.0,
+            24.0,
+            pick(lang, "‹ 上页", "‹ prev"),
+            TEXT_MUTED,
+        );
         widgets::mini_button(
             c,
             x + w - 76.0,
@@ -1076,7 +1283,15 @@ fn backup(c: &mut Canvas, st: &State, lang: Lang) {
             TEXT_MUTED,
         );
         let page = format!("{} / {}", st.backup_page + 1, bk_pages(st));
-        c.text_center(&page, x + w * 0.5, py + 16.0, 9.5, Weight::Mono, TEXT_DIM, 0.2);
+        c.text_center(
+            &page,
+            x + w * 0.5,
+            py + 16.0,
+            9.5,
+            Weight::Mono,
+            TEXT_DIM,
+            0.2,
+        );
     }
 
     let by = bk_btn_y();
@@ -1088,13 +1303,25 @@ fn backup(c: &mut Canvas, st: &State, lang: Lang) {
             .unwrap_or_default();
         let (label, tint) = if st.backup_confirm {
             (
-                format!("{} {name}", pick(lang, "再点一次确认写回", "tap again to write back")),
+                format!(
+                    "{} {name}",
+                    pick(lang, "再点一次确认写回", "tap again to write back")
+                ),
                 AMBER,
             )
         } else {
             (format!("{} {name}", pick(lang, "恢复", "restore")), RED)
         };
-        widgets::button_solid(c, x + 12.0, by, w - 24.0, BK_BTN_H, &label, Icon::Download, tint);
+        widgets::button_solid(
+            c,
+            x + 12.0,
+            by,
+            w - 24.0,
+            BK_BTN_H,
+            &label,
+            Icon::Download,
+            tint,
+        );
     } else {
         let name = st
             .backup_parts
@@ -1121,10 +1348,16 @@ fn usb_status(st: &State, lang: Lang) -> (String, Rgba) {
         return (pick(lang, "切换中…", "switching…").to_string(), AMBER);
     }
     if st.usb_error.is_some() {
-        return (pick(lang, "没有生效 · 原因见下", "did not take · see below").to_string(), AMBER);
+        return (
+            pick(lang, "没有生效 · 原因见下", "did not take · see below").to_string(),
+            AMBER,
+        );
     }
     if st.usb_lines.is_empty() {
-        return (pick(lang, "选一个模式再切换", "pick a mode, then switch").to_string(), TEXT_FAINT);
+        return (
+            pick(lang, "选一个模式再切换", "pick a mode, then switch").to_string(),
+            TEXT_FAINT,
+        );
     }
     (pick(lang, "已切换", "switched").to_string(), MINT)
 }
@@ -1156,7 +1389,11 @@ fn usb(c: &mut Canvas, st: &State, lang: Lang) {
 
     if st.usb_modes.is_empty() {
         c.text(
-            pick(lang, "这台手机没有上报可用的 USB 功能", "this phone reported no USB functions"),
+            pick(
+                lang,
+                "这台手机没有上报可用的 USB 功能",
+                "this phone reported no USB functions",
+            ),
             x + 16.0,
             usb_list_y() + 18.0,
             9.0,
@@ -1168,7 +1405,14 @@ fn usb(c: &mut Canvas, st: &State, lang: Lang) {
     for (i, mode) in st.usb_modes.iter().take(usb_rows(st)).enumerate() {
         let ry = usb_list_y() + USB_ROW * i as f32;
         if i == st.usb_selected {
-            c.rounded(x + 8.0, ry + 1.0, w - 16.0, USB_ROW - 2.0, RADIUS_SM, SURFACE_HI);
+            c.rounded(
+                x + 8.0,
+                ry + 1.0,
+                w - 16.0,
+                USB_ROW - 2.0,
+                RADIUS_SM,
+                SURFACE_HI,
+            );
         }
         c.text(
             &usb_label(mode, lang),
@@ -1179,7 +1423,15 @@ fn usb(c: &mut Canvas, st: &State, lang: Lang) {
             TEXT,
             0.0,
         );
-        c.text_right(mode, x + w - 84.0, ry + 19.0, 9.0, Weight::Mono, TEXT_DIM, 0.2);
+        c.text_right(
+            mode,
+            x + w - 84.0,
+            ry + 19.0,
+            9.0,
+            Weight::Mono,
+            TEXT_DIM,
+            0.2,
+        );
         let current = st.usb_state.as_ref() == mode;
         let (tag, color) = if current {
             (pick(lang, "当前", "current"), MINT)
@@ -1193,13 +1445,29 @@ fn usb(c: &mut Canvas, st: &State, lang: Lang) {
     let out_bottom = usb_btn_y() - 14.0;
     widgets::divider(c, x + 16.0, out_top - 6.0, w - 32.0);
     let (status, status_color) = usb_status(st, lang);
-    c.text(&status, x + 16.0, out_top + 12.0, 9.5, Weight::Mono, status_color, 0.2);
+    c.text(
+        &status,
+        x + 16.0,
+        out_top + 12.0,
+        9.5,
+        Weight::Mono,
+        status_color,
+        0.2,
+    );
     let adb = if st.usb_adb_service {
         pick(lang, "adbd 服务：init 里有", "adbd service: present")
     } else {
         pick(lang, "adbd 服务：init 里没有", "adbd service: absent")
     };
-    c.text_right(adb, x + w - 16.0, out_top + 12.0, 8.5, Weight::Mono, TEXT_FAINT, 0.2);
+    c.text_right(
+        adb,
+        x + w - 16.0,
+        out_top + 12.0,
+        8.5,
+        Weight::Mono,
+        TEXT_FAINT,
+        0.2,
+    );
 
     let mut y = out_top + 24.0;
     if let Some(error) = st.usb_error.as_deref() {
@@ -1211,7 +1479,15 @@ fn usb(c: &mut Canvas, st: &State, lang: Lang) {
         let start = st.usb_lines.len().saturating_sub(max_lines);
         for line in st.usb_lines[start..].iter() {
             let shown = c.ellipsize(line, w - 32.0, 8.5, Weight::Mono, 0.0);
-            c.text(&shown, x + 16.0, y + 9.0, 8.5, Weight::Mono, TEXT_MUTED, 0.0);
+            c.text(
+                &shown,
+                x + 16.0,
+                y + 9.0,
+                8.5,
+                Weight::Mono,
+                TEXT_MUTED,
+                0.0,
+            );
             y += line_h;
         }
         if st.usb_lines.is_empty() && !st.usb_running {
@@ -1231,11 +1507,19 @@ fn usb(c: &mut Canvas, st: &State, lang: Lang) {
         }
     }
 
-    let mode = st.usb_modes.get(st.usb_selected).cloned().unwrap_or_default();
+    let mode = st
+        .usb_modes
+        .get(st.usb_selected)
+        .cloned()
+        .unwrap_or_default();
     let label = if mode.is_empty() {
         pick(lang, "没有可切换的模式", "no mode to switch to").to_string()
     } else {
-        format!("{} {}", pick(lang, "切换到", "switch to"), usb_label(&mode, lang))
+        format!(
+            "{} {}",
+            pick(lang, "切换到", "switch to"),
+            usb_label(&mode, lang)
+        )
     };
     widgets::button_solid(
         c,

@@ -234,7 +234,11 @@ pub fn parse_meminfo(text: &str) -> Option<(u64, u64)> {
 pub fn parse_uptime(text: &str) -> Option<String> {
     let seconds = text.split_whitespace().next()?.parse::<f64>().ok()?;
     let seconds = seconds.max(0.0) as u64;
-    Some(format!("{:02}:{:02}", seconds / 3600, (seconds % 3600) / 60))
+    Some(format!(
+        "{:02}:{:02}",
+        seconds / 3600,
+        (seconds % 3600) / 60
+    ))
 }
 
 fn parse_switch(value: &str) -> Option<bool> {

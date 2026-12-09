@@ -33,7 +33,11 @@ pub enum Op {
     /// Keep the original blocks of a partition so the step can be undone.
     Backup { target: String },
     /// Write a file into a partition.
-    Write { target: String, source: String, bytes: u64 },
+    Write {
+        target: String,
+        source: String,
+        bytes: u64,
+    },
     /// Wipe a partition (no source, no bytes).
     Erase { target: String },
     /// Make `slot` the next boot target.
@@ -67,7 +71,10 @@ pub struct RecipeError {
 
 impl RecipeError {
     fn at(line: usize, message: impl Into<String>) -> Self {
-        Self { line, message: message.into() }
+        Self {
+            line,
+            message: message.into(),
+        }
     }
 }
 
@@ -107,12 +114,19 @@ impl Recipe {
                 if let Some(step) = cur.take() {
                     steps.push(step);
                 }
-                cur = Some(Step { id: String::new(), op: Op::Reboot, line });
+                cur = Some(Step {
+                    id: String::new(),
+                    op: Op::Reboot,
+                    line,
+                });
                 section = Section::Step;
                 continue;
             }
             if trimmed.starts_with('[') {
-                return Err(RecipeError::at(line, format!("unknown section `{trimmed}`")));
+                return Err(RecipeError::at(
+                    line,
+                    format!("unknown section `{trimmed}`"),
+                ));
             }
 
             let (key, value) = trimmed
@@ -126,16 +140,14 @@ impl Recipe {
                     "name" => name = unquote(value, line)?,
                     "summary" | "description" => summary = unquote(value, line)?,
                     "slot" => {
-                        slot_wanted = Some(value.trim().parse().map_err(|_| {
-                            RecipeError::at(line, "`slot` must be 0 or 1")
-                        })?)
+                        slot_wanted = Some(
+                            value
+                                .trim()
+                                .parse()
+                                .map_err(|_| RecipeError::at(line, "`slot` must be 0 or 1"))?,
+                        )
                     }
-                    _ => {
-                        return Err(RecipeError::at(
-                            line,
-                            format!("unknown recipe key `{key}`"),
-                        ))
-                    }
+                    _ => return Err(RecipeError::at(line, format!("unknown recipe key `{key}`"))),
                 },
                 Section::Step => {
                     let step = cur
@@ -169,18 +181,29 @@ impl Recipe {
                 return Err(RecipeError::at(step.line, "step has no `id`"));
             }
             if ids.contains(&step.id.as_str()) {
-                return Err(RecipeError::at(step.line, format!("duplicate id `{}`", step.id)));
+                return Err(RecipeError::at(
+                    step.line,
+                    format!("duplicate id `{}`", step.id),
+                ));
             }
             ids.push(&step.id);
         }
         // reboot is the one step that must be last: nothing runs after it
         if let Some(pos) = steps.iter().position(|s| s.op == Op::Reboot) {
             if pos + 1 != steps.len() {
-                return Err(RecipeError::at(steps[pos].line, "`reboot` must be the last step"));
+                return Err(RecipeError::at(
+                    steps[pos].line,
+                    "`reboot` must be the last step",
+                ));
             }
         }
 
-        Ok(Recipe { name, summary, slot: slot_wanted, steps })
+        Ok(Recipe {
+            name,
+            summary,
+            slot: slot_wanted,
+            steps,
+        })
     }
 
     /// Turn the recipe into the same [`Plan`] an install would produce.
@@ -220,7 +243,7 @@ impl Recipe {
                     }
                 }
                 Op::Backup { target } => {
-                    let name = subst(target, &dev, slot);
+                    let name = subst(target, dev, slot);
                     match dev.partition(&name) {
                         Some(p) => {
                             backed_up.push(name.clone());
@@ -233,8 +256,12 @@ impl Recipe {
                         }
                     }
                 }
-                Op::Write { target, source, bytes } => {
-                    let name = subst(target, &dev, slot);
+                Op::Write {
+                    target,
+                    source,
+                    bytes,
+                } => {
+                    let name = subst(target, dev, slot);
                     let entry = dev.partition(&name);
                     let known = entry.is_some();
                     let in_super = dev.is_in_super(&name);
@@ -270,7 +297,7 @@ impl Recipe {
                     let _ = source;
                 }
                 Op::Erase { target } => {
-                    let name = subst(target, &dev, slot);
+                    let name = subst(target, dev, slot);
                     let known = dev.partition(&name).is_some();
                     let risk = if known { Risk::Ok } else { Risk::Missing };
                     if !known {
@@ -323,14 +350,11 @@ impl Recipe {
             .steps
             .iter()
             .filter_map(|s| match &s.op {
-                Op::Backup { target } => dev
-                    .partition(&subst(target, &dev, slot))
-                    .map(|p| p.size),
+                Op::Backup { target } => dev.partition(&subst(target, dev, slot)).map(|p| p.size),
                 _ => None,
             })
             .sum();
-        let eta_secs =
-            (write_bytes / ASSUMED_BYTES_PER_SEC) as u32 + steps.len() as u32;
+        let eta_secs = (write_bytes / ASSUMED_BYTES_PER_SEC) as u32 + steps.len() as u32;
 
         Plan {
             package: self.name.clone(),
@@ -360,18 +384,23 @@ fn apply_step_key(step: &mut Step, key: &str, value: &str, line: usize) -> Resul
         "id" => step.id = unquote(value, line)?,
         "action" => {
             step.op = match unquote(value, line)?.as_str() {
-                "require" => Op::Require { codename: String::new() },
-                "backup" => Op::Backup { target: String::new() },
-                "write" => Op::Write { target: String::new(), source: String::new(), bytes: 0 },
-                "erase" => Op::Erase { target: String::new() },
+                "require" => Op::Require {
+                    codename: String::new(),
+                },
+                "backup" => Op::Backup {
+                    target: String::new(),
+                },
+                "write" => Op::Write {
+                    target: String::new(),
+                    source: String::new(),
+                    bytes: 0,
+                },
+                "erase" => Op::Erase {
+                    target: String::new(),
+                },
                 "set_slot" => Op::SetSlot { slot: 0 },
                 "reboot" => Op::Reboot,
-                other => {
-                    return Err(RecipeError::at(
-                        line,
-                        format!("unknown action `{other}`"),
-                    ))
-                }
+                other => return Err(RecipeError::at(line, format!("unknown action `{other}`"))),
             };
         }
         "codename" => {
@@ -418,7 +447,10 @@ fn set_require(step: &mut Step, v: String, line: usize) -> Result<(), RecipeErro
             *codename = v;
             Ok(())
         }
-        _ => Err(RecipeError::at(line, "`codename` only applies to `require`")),
+        _ => Err(RecipeError::at(
+            line,
+            "`codename` only applies to `require`",
+        )),
     }
 }
 
@@ -428,7 +460,10 @@ fn set_target(step: &mut Step, v: String, line: usize) -> Result<(), RecipeError
             *target = v;
             Ok(())
         }
-        _ => Err(RecipeError::at(line, "`target` only applies to backup/write/erase")),
+        _ => Err(RecipeError::at(
+            line,
+            "`target` only applies to backup/write/erase",
+        )),
     }
 }
 
@@ -482,7 +517,11 @@ impl Recipe {
                         ));
                     }
                 }
-                Op::Write { target, source, bytes } => {
+                Op::Write {
+                    target,
+                    source,
+                    bytes,
+                } => {
                     let name = subst(target, dev, slot);
                     let Some(part) = dev.partition(&name) else {
                         return Err(format!("步骤 {} 的目标 {name} 不在这台设备上", step.id));
@@ -574,7 +613,9 @@ fn subst(target: &str, dev: &DeviceSpec, slot: u8) -> String {
 
 fn unquote(value: &str, line: usize) -> Result<String, RecipeError> {
     let v = value.trim();
-    if v.len() >= 2 && ((v.starts_with('"') && v.ends_with('"')) || (v.starts_with('\'') && v.ends_with('\''))) {
+    if v.len() >= 2
+        && ((v.starts_with('"') && v.ends_with('"')) || (v.starts_with('\'') && v.ends_with('\'')))
+    {
         Ok(v[1..v.len() - 1].to_string())
     } else if v.is_empty() {
         Err(RecipeError::at(line, "missing value"))
@@ -716,9 +757,7 @@ mod tests {
 
     #[test]
     fn a_recipe_for_another_device_is_refused_before_anything_is_written() {
-        let text = format!(
-            "[recipe]\nname = \"x\"\nslot = 0\n\n[[step]]\nid = \"g\"\naction = \"require\"\ncodename = \"thyme\"\n\n[[step]]\nid = \"w\"\naction = \"write\"\ntarget = \"boot_{{slot}}\"\nsource = \"b.img\"\nbytes = \"1MiB\"\n"
-        );
+        let text = "[recipe]\nname = \"x\"\nslot = 0\n\n[[step]]\nid = \"g\"\naction = \"require\"\ncodename = \"thyme\"\n\n[[step]]\nid = \"w\"\naction = \"write\"\ntarget = \"boot_{slot}\"\nsource = \"b.img\"\nbytes = \"1MiB\"\n".to_string();
         let r = Recipe::parse(&text).unwrap();
         assert!(r.runnable(&demo_nezha(), 0).unwrap_err().contains("thyme"));
     }
@@ -729,6 +768,9 @@ mod tests {
             "[recipe]\nname = \"x\"\n\n[[step]]\nid = \"g\"\naction = \"require\"\ncodename = \"nezha\"\n",
         )
         .unwrap();
-        assert!(r.runnable(&demo_nezha(), 0).unwrap_err().contains("没有可写"));
+        assert!(r
+            .runnable(&demo_nezha(), 0)
+            .unwrap_err()
+            .contains("没有可写"));
     }
 }

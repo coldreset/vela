@@ -16,14 +16,14 @@ pub fn hits(st: &State, _lang: Lang) -> Vec<Hit> {
     if !st.packages().is_empty() {
         v.insert(0, Hit::new(x, 112.0, w, 80.0, RADIUS, Act::Go("plan")));
     }
-    for i in 0..st.triage.len() {
+    for (i, item) in st.triage.iter().enumerate() {
         v.push(Hit::new(
             x,
             378.0 + 74.0 * i as f32,
             w,
             66.0,
             RADIUS_INNER,
-            Act::Note(st.triage[i].title.clone()),
+            Act::Note(item.title.clone()),
         ));
     }
     v.push(Hit::new(x, 612.0, 132.0, 42.0, 21.0, Act::Export));
@@ -53,7 +53,16 @@ fn verdict(c: &mut Canvas, st: &State, lang: Lang) {
     let tint = if issues == 0 { MINT } else { AMBER };
     c.rounded_vgrad(x, y, w, 56.0, RADIUS, tint.fade(0.07), tint.fade(0.0));
 
-    widgets::icon_tile(c, x + 16.0, y + 18.0, 44.0, RADIUS_INNER, tint, Icon::Shield, 22.0);
+    widgets::icon_tile(
+        c,
+        x + 16.0,
+        y + 18.0,
+        44.0,
+        RADIUS_INNER,
+        tint,
+        Icon::Shield,
+        22.0,
+    );
 
     let zh = if issues == 0 {
         "没有发现问题".to_string()
@@ -65,9 +74,21 @@ fn verdict(c: &mut Canvas, st: &State, lang: Lang) {
     } else {
         format!("Found {issues} issues")
     };
-    c.text(pick(lang, &zh, &en), x + 74.0, y + 39.0, 16.5, Weight::Medium, TEXT, 0.0);
     c.text(
-        pick(lang, "只读诊断 · 未写入任何字节", "read only · nothing written"),
+        pick(lang, &zh, &en),
+        x + 74.0,
+        y + 39.0,
+        16.5,
+        Weight::Medium,
+        TEXT,
+        0.0,
+    );
+    c.text(
+        pick(
+            lang,
+            "只读诊断 · 未写入任何字节",
+            "read only · nothing written",
+        ),
         x + 74.0,
         y + 59.0,
         10.5,
@@ -78,7 +99,15 @@ fn verdict(c: &mut Canvas, st: &State, lang: Lang) {
 
     let tag = pick(lang, "只读", "READ ONLY");
     let tw = c.text_width(tag, 8.5, Weight::Mono, 1.2);
-    c.text_right(tag, x + w - 16.0, y + 26.0, 8.5, Weight::Mono, tint.fade(0.9), 1.2);
+    c.text_right(
+        tag,
+        x + w - 16.0,
+        y + 26.0,
+        8.5,
+        Weight::Mono,
+        tint.fade(0.9),
+        1.2,
+    );
     let dot_x = x + w - 16.0 - tw - 8.0;
     c.circle(dot_x, y + 22.5, 2.2, tint);
 }
@@ -92,7 +121,15 @@ fn chain(c: &mut Canvas, st: &State, lang: Lang) {
     let h = 30.0 + n as f32 * step;
 
     widgets::card(c, x, y, w, h);
-    c.text("BOOT CHAIN", x + 16.0, y + 20.0, 9.0, Weight::Mono, TEXT_FAINT, 1.4);
+    c.text(
+        "BOOT CHAIN",
+        x + 16.0,
+        y + 20.0,
+        9.0,
+        Weight::Mono,
+        TEXT_FAINT,
+        1.4,
+    );
     c.text_right(
         pick(lang, "按下电源后的顺序", "boot order"),
         x + w - 16.0,
@@ -113,7 +150,15 @@ fn chain(c: &mut Canvas, st: &State, lang: Lang) {
         let color = widgets::level_color(link.level);
         c.circle(rail_x, cy, 4.2, color.fade(0.22));
         c.circle(rail_x, cy, 2.4, color);
-        c.text(link.name, x + 40.0, cy + 3.6, 10.5, Weight::Mono, TEXT_MUTED, 0.2);
+        c.text(
+            link.name,
+            x + 40.0,
+            cy + 3.6,
+            10.5,
+            Weight::Mono,
+            TEXT_MUTED,
+            0.2,
+        );
         c.text_right(
             link.note.get(lang),
             x + w - 16.0,
@@ -151,10 +196,26 @@ fn findings(c: &mut Canvas, st: &State, lang: Lang) {
 
         c.circle(x + 18.0, y + 20.0, 3.2, color);
         let title = c.ellipsize(check.title.get(lang), w - 44.0, 13.0, Weight::Medium, 0.0);
-        c.text(&title, x + 30.0, y + 24.0, 13.0, Weight::Medium, TEXT_MUTED, 0.0);
+        c.text(
+            &title,
+            x + 30.0,
+            y + 24.0,
+            13.0,
+            Weight::Medium,
+            TEXT_MUTED,
+            0.0,
+        );
 
         let detail = c.ellipsize(check.detail.get(lang), w - 44.0, 10.5, Weight::Regular, 0.0);
-        c.text(&detail, x + 30.0, y + 41.0, 10.5, Weight::Regular, TEXT_DIM, 0.0);
+        c.text(
+            &detail,
+            x + 30.0,
+            y + 41.0,
+            10.5,
+            Weight::Regular,
+            TEXT_DIM,
+            0.0,
+        );
 
         let ev = c.ellipsize(check.evidence.get(lang), w - 44.0, 8.5, Weight::Mono, 0.2);
         c.text(&ev, x + 30.0, y + 57.0, 8.5, Weight::Mono, TEXT_FAINT, 0.2);

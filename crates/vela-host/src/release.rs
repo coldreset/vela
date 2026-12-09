@@ -108,9 +108,7 @@ impl Release {
                         "size" | "bytes" => {
                             a.size = Some(parse_size(&value).map_err(|m| err(n, m))?)
                         }
-                        other => {
-                            return Err(err(n, format!("unknown artifact key `{other}`")))
-                        }
+                        other => return Err(err(n, format!("unknown artifact key `{other}`"))),
                     }
                 }
             }
@@ -130,7 +128,12 @@ impl Release {
                 return Err(err(1, "an artifact without a url cannot be fetched"));
             }
         }
-        Ok(Release { version, channel, notes, artifacts })
+        Ok(Release {
+            version,
+            channel,
+            notes,
+            artifacts,
+        })
     }
 }
 
@@ -141,7 +144,10 @@ enum Section {
 }
 
 fn err(line: usize, message: impl Into<String>) -> ReleaseError {
-    ReleaseError { line, message: message.into() }
+    ReleaseError {
+        line,
+        message: message.into(),
+    }
 }
 
 /// `41MiB`, `1188480`, `1.1MiB`.
@@ -198,7 +204,7 @@ pub fn is_newer(current: &str, candidate: &str) -> bool {
 
 fn parts(v: &str) -> Vec<u64> {
     v.trim_start_matches('v')
-        .split(|c| c == '.' || c == '-' || c == '+')
+        .split(['.', '-', '+'])
         .map(|p| p.parse::<u64>().unwrap_or(0))
         .collect()
 }

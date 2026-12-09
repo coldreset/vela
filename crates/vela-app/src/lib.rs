@@ -484,7 +484,12 @@ impl App {
             );
             return;
         }
-        let Some(entry) = self.st.rollback_entries.get(self.st.rollback_selected).cloned() else {
+        let Some(entry) = self
+            .st
+            .rollback_entries
+            .get(self.st.rollback_selected)
+            .cloned()
+        else {
             self.toast_s(
                 "回滚池是空的".to_string(),
                 "the rollback pool is empty".to_string(),
@@ -568,7 +573,10 @@ impl App {
             if !file.verified {
                 self.toast_s(
                     format!("{} 没有 .sha256 校验文件，拒绝写回", file.name),
-                    format!("{} has no .sha256 sidecar; refusing to write it back", file.name),
+                    format!(
+                        "{} has no .sha256 sidecar; refusing to write it back",
+                        file.name
+                    ),
                     Level::Warn,
                 );
                 return;
@@ -718,6 +726,7 @@ impl App {
     }
 
     /// What the phone found: a radio and a supplicant, or why it has neither.
+    #[allow(clippy::too_many_arguments)]
     pub fn set_wifi_probe(
         &mut self,
         available: bool,
@@ -805,7 +814,13 @@ impl App {
     }
 
     /// How a download ended, or that it is being checked right now.
-    pub fn set_fetch_status(&mut self, index: usize, state: FetchState, error: &str, verified: bool) {
+    pub fn set_fetch_status(
+        &mut self,
+        index: usize,
+        state: FetchState,
+        error: &str,
+        verified: bool,
+    ) {
         let mut landed = false;
         if let Some(f) = self.st.fetches.get_mut(index) {
             f.state = state;
@@ -1031,13 +1046,14 @@ impl App {
     /// Cycle the five root tabs; sub-pages fall back to their nearest tab.
     pub fn tab(&mut self, delta: isize) {
         const TABS: [&str; 5] = ["home", "install", "boot", "tools", "settings"];
-        let cur = TABS.iter().position(|t| *t == self.page).unwrap_or_else(|| {
-            match self.page {
+        let cur = TABS
+            .iter()
+            .position(|t| *t == self.page)
+            .unwrap_or(match self.page {
                 "progress" | "plan" | "transfer" => 1,
                 "triage" | "timeline" => 0,
                 _ => 0,
-            }
-        });
+            });
         let next = (cur as isize + delta).rem_euclid(TABS.len() as isize) as usize;
         let id = TABS[next];
         self.goto(id);
@@ -1190,12 +1206,14 @@ impl App {
                             .st
                             .plan_apply_target
                             .clone()
-                            .unwrap_or_else(|| Cow::Borrowed("目标分区"));
+                            .unwrap_or(Cow::Borrowed("目标分区"));
                         if !self.st.plan_apply_confirm {
                             self.st.plan_apply_confirm = true;
                             self.toast_s(
                                 format!("再点一次确认写入 {target}（会自动备份原块）"),
-                                format!("tap again to write {target} (original blocks are backed up)"),
+                                format!(
+                                    "tap again to write {target} (original blocks are backed up)"
+                                ),
                                 Level::Warn,
                             );
                             return;
@@ -1216,8 +1234,7 @@ impl App {
                         self.st.progress_written = 0;
                         // a package may write several partitions; the ring
                         // counts all of them
-                        self.st.progress_total =
-                            self.st.plan.iter().map(|row| row.bytes).sum();
+                        self.st.progress_total = self.st.plan.iter().map(|row| row.bytes).sum();
                         self.st.progress_parts = self.st.plan.len() as u32;
                         self.st.progress_speed = "后台写入";
                         self.install = Some(0.0);
@@ -1276,7 +1293,10 @@ impl App {
                 self.install = Some(0.0);
                 self.st.progress = 0.0;
                 self.st.progress_written = 0;
-                self.toast(Txt::new("开始写入 · 可随时回滚", "writing · rollback ready"), Level::Info);
+                self.toast(
+                    Txt::new("开始写入 · 可随时回滚", "writing · rollback ready"),
+                    Level::Info,
+                );
             }
             Act::SelectSystem(i) => {
                 let selected = self
@@ -1504,8 +1524,7 @@ impl App {
                 if self.st.dsu != DsuState::Absent {
                     self.toast_s(
                         "先擦除现有 DSU 访客，再安装新 GSI".to_string(),
-                        "wipe the existing DSU guest before installing a new GSI"
-                            .to_string(),
+                        "wipe the existing DSU guest before installing a new GSI".to_string(),
                         Level::Warn,
                     );
                     return;
@@ -1521,10 +1540,8 @@ impl App {
                 self.pending = Some(SystemCmd::DsuInstall(path));
                 self.st.dsu_installing = true;
                 self.toast_s(
-                    "后台安装已开始 · 日志 /data/vela/logs/dsu-install.log"
-                        .to_string(),
-                    "background install started · log /data/vela/logs/dsu-install.log"
-                        .to_string(),
+                    "后台安装已开始 · 日志 /data/vela/logs/dsu-install.log".to_string(),
+                    "background install started · log /data/vela/logs/dsu-install.log".to_string(),
                     Level::Info,
                 );
             }
@@ -1550,8 +1567,7 @@ impl App {
                         if !self.st.dsu_wipe_confirm {
                             self.st.dsu_wipe_confirm = true;
                             self.toast_s(
-                                "再点一次确认：只擦除 DSU 访客和它的 userdata"
-                                    .to_string(),
+                                "再点一次确认：只擦除 DSU 访客和它的 userdata".to_string(),
                                 "tap again to confirm: wipes the DSU guest and its userdata"
                                     .to_string(),
                                 Level::Warn,
@@ -1567,10 +1583,8 @@ impl App {
                         );
                     }
                     DsuState::Running => self.toast_s(
-                        "DSU 正在运行 · 先停用并重启回原厂再擦除"
-                            .to_string(),
-                        "the DSU is running: disable it and reboot to stock first"
-                            .to_string(),
+                        "DSU 正在运行 · 先停用并重启回原厂再擦除".to_string(),
+                        "the DSU is running: disable it and reboot to stock first".to_string(),
                         Level::Warn,
                     ),
                     DsuState::Absent => self.toast_s(
@@ -2120,7 +2134,10 @@ impl App {
                     f.state = FetchState::Paused;
                 }
                 self.toast(
-                    Txt::new("已暂停 · 保留 .part，可以续传", "paused · .part kept for resume"),
+                    Txt::new(
+                        "已暂停 · 保留 .part，可以续传",
+                        "paused · .part kept for resume",
+                    ),
                     Level::Warn,
                 );
             }
@@ -2141,7 +2158,10 @@ impl App {
                     }
                 }
                 self.toast(
-                    Txt::new("已取消 · 部分文件已删除", "cancelled · partial file removed"),
+                    Txt::new(
+                        "已取消 · 部分文件已删除",
+                        "cancelled · partial file removed",
+                    ),
                     Level::Info,
                 );
             }
@@ -2180,7 +2200,10 @@ impl App {
                 live::refresh(&mut self.st, &self.device);
                 self.goto("install");
                 self.toast(
-                    Txt::new("已选中刚下好的包 · 先看预演", "picked the downloaded file · preview first"),
+                    Txt::new(
+                        "已选中刚下好的包 · 先看预演",
+                        "picked the downloaded file · preview first",
+                    ),
                     Level::Ok,
                 );
             }
@@ -2193,17 +2216,12 @@ impl App {
                 live::refresh(&mut self.st, &self.device);
             }
             Act::SetRootfsFrac(pct) => {
-                let span = self
-                    .st
-                    .rootfs_max_gb
-                    .saturating_sub(self.st.rootfs_min_gb) as f32;
+                let span = self.st.rootfs_max_gb.saturating_sub(self.st.rootfs_min_gb) as f32;
                 let want = self.st.rootfs_min_gb as f32 + span * (*pct as f32 / 100.0);
                 // snap to the 2 GB grid so the number never reads "23 GB"
                 let snapped = (want / 2.0).round() * 2.0;
-                self.st.rootfs_gb = (snapped as u32).clamp(
-                    self.st.rootfs_min_gb,
-                    self.st.rootfs_max_gb,
-                );
+                self.st.rootfs_gb =
+                    (snapped as u32).clamp(self.st.rootfs_min_gb, self.st.rootfs_max_gb);
                 live::refresh(&mut self.st, &self.device);
             }
             Act::ApplyRootfs => {
@@ -2229,7 +2247,10 @@ impl App {
             Act::Export => {
                 self.export = Some(live::plan_markdown(&self.st, self.lang));
                 self.toast(
-                    Txt::new("计划已生成 · 可以存成文件", "plan generated · ready to save"),
+                    Txt::new(
+                        "计划已生成 · 可以存成文件",
+                        "plan generated · ready to save",
+                    ),
                     Level::Ok,
                 );
             }
@@ -2384,7 +2405,10 @@ impl App {
         if !self.st.plan_apply_confirm {
             self.st.plan_apply_confirm = true;
             self.toast_s(
-                format!("再点一次：按配方写入 {} 步（原块都会备份）", run.plan.steps.len()),
+                format!(
+                    "再点一次：按配方写入 {} 步（原块都会备份）",
+                    run.plan.steps.len()
+                ),
                 format!(
                     "tap again to run {} steps (original blocks are backed up)",
                     run.plan.steps.len()
@@ -2439,39 +2463,39 @@ impl App {
         // real bytes instead, so nothing here runs.
         let active = self.st.fetch_selected;
         if !self.st.fetches_from_disk {
-        if let Some(fetch) = self.st.fetches.get_mut(active) {
-            match fetch.state {
-                FetchState::Running => {
-                    let rate = fetch.speed.max(1) as f32 * 1024.0 * 1024.0;
-                    let next = fetch.have as f32 + rate * (ms / 1000.0);
-                    fetch.have = (next as u64).min(fetch.total);
-                    changed = true;
-                    if fetch.have >= fetch.total {
-                        // bytes are here; trust is not — hash first
-                        fetch.state = FetchState::Verifying;
+            if let Some(fetch) = self.st.fetches.get_mut(active) {
+                match fetch.state {
+                    FetchState::Running => {
+                        let rate = fetch.speed.max(1) as f32 * 1024.0 * 1024.0;
+                        let next = fetch.have as f32 + rate * (ms / 1000.0);
+                        fetch.have = (next as u64).min(fetch.total);
+                        changed = true;
+                        if fetch.have >= fetch.total {
+                            // bytes are here; trust is not — hash first
+                            fetch.state = FetchState::Verifying;
+                            fetch.have = fetch.total;
+                        }
+                    }
+                    FetchState::Verifying => {
                         fetch.have = fetch.total;
+                        // a short, visible pause so the check never looks instant
+                        self.verify_ms += ms;
+                        changed = true;
+                        if self.verify_ms >= 900.0 {
+                            fetch.state = FetchState::Done;
+                            fetch.verified = true;
+                            self.toast(
+                                Txt::new(
+                                    "已落盘 · 校验通过，还什么都没写",
+                                    "landed · hash matched, nothing written yet",
+                                ),
+                                Level::Ok,
+                            );
+                        }
                     }
+                    _ => {}
                 }
-                FetchState::Verifying => {
-                    fetch.have = fetch.total;
-                    // a short, visible pause so the check never looks instant
-                    self.verify_ms += ms;
-                    changed = true;
-                    if self.verify_ms >= 900.0 {
-                        fetch.state = FetchState::Done;
-                        fetch.verified = true;
-                        self.toast(
-                            Txt::new(
-                                "已落盘 · 校验通过，还什么都没写",
-                                "landed · hash matched, nothing written yet",
-                            ),
-                            Level::Ok,
-                        );
-                    }
-                }
-                _ => {}
             }
-        }
         }
 
         if let Some(t) = self.st.toast.as_mut() {
@@ -3069,10 +3093,31 @@ mod tests {
         assert!(!app.take_ledger_scan());
 
         let lines = [
-            vela_core::ledger_line("09:41", "write_image", "local", "dtbo_b", Some(4096), "97ebd40c", true),
-            vela_core::ledger_line("09:44", "rollback", "backup", "boot@4096", Some(8192), "3a71", false),
+            vela_core::ledger_line(
+                "09:41",
+                "write_image",
+                "local",
+                "dtbo_b",
+                Some(4096),
+                "97ebd40c",
+                true,
+            ),
+            vela_core::ledger_line(
+                "09:44",
+                "rollback",
+                "backup",
+                "boot@4096",
+                Some(8192),
+                "3a71",
+                false,
+            ),
         ];
-        app.set_ledger(lines.iter().filter_map(|l| vela_core::parse_ledger_line(l)).collect());
+        app.set_ledger(
+            lines
+                .iter()
+                .filter_map(|l| vela_core::parse_ledger_line(l))
+                .collect(),
+        );
         assert_eq!(app.st.changes.len(), 2);
         assert_eq!(app.st.changes[0].action.get(Lang::En), "write image");
         assert!(app.st.changes[0].reversible);
@@ -3161,7 +3206,12 @@ mod tests {
             summary: Txt::new("", ""),
             text: RECIPE.to_string(),
         }]);
-        let index = app.st.sources.iter().position(|s| s.id == "recipe").unwrap();
+        let index = app
+            .st
+            .sources
+            .iter()
+            .position(|s| s.id == "recipe")
+            .unwrap();
         app.activate(&Act::SetSource(index));
         app.activate(&Act::RunPlan);
         assert_eq!(app.take_system_cmd(), None);
@@ -3197,13 +3247,19 @@ mod tests {
 
         app.st.url_input = "ftp://example.com/a.img".to_string();
         app.activate(&Act::UrlSubmit);
-        assert!(app.st.show_url, "a link that is not http keeps the overlay open");
+        assert!(
+            app.st.show_url,
+            "a link that is not http keeps the overlay open"
+        );
         assert_eq!(app.take_fetch_cmd(), None);
 
         app.st.url_input = "http://example.com/boot.img?token=1".to_string();
         app.st.url_sha = "abc".to_string();
         app.activate(&Act::UrlSubmit);
-        assert!(app.st.show_url, "a hash that is not 64 hex digits is refused");
+        assert!(
+            app.st.show_url,
+            "a hash that is not 64 hex digits is refused"
+        );
 
         app.st.url_sha = "a".repeat(64);
         app.activate(&Act::UrlSubmit);
@@ -3278,7 +3334,10 @@ mod tests {
     fn the_demo_still_simulates_when_no_phone_queue_exists() {
         let mut app = App::new();
         app.goto("transfer");
-        assert!(app.st.fetches.is_empty(), "a phone starts with an empty queue");
+        assert!(
+            app.st.fetches.is_empty(),
+            "a phone starts with an empty queue"
+        );
         assert!(!app.st.fetches_from_disk);
 
         app.activate(&Act::AddFetch);
@@ -3474,7 +3533,9 @@ mod tests {
         app.activate(&Act::RunPlan);
         assert_eq!(
             app.take_system_cmd(),
-            Some(SystemCmd::ApplyPackage("/data/vela/in/dtbo_a.img".to_string()))
+            Some(SystemCmd::ApplyPackage(
+                "/data/vela/in/dtbo_a.img".to_string()
+            ))
         );
     }
 
@@ -3535,10 +3596,7 @@ mod tests {
         assert_eq!(keys.len(), keyboard::keys().len(), "one hit per key");
 
         let top = keys.iter().map(|h| h.y).fold(f32::MAX, f32::min);
-        let bottom = keys
-            .iter()
-            .map(|h| h.y + h.h)
-            .fold(f32::MIN, f32::max);
+        let bottom = keys.iter().map(|h| h.y + h.h).fold(f32::MIN, f32::max);
         let nav_top = vela_core::SCREEN_H - 14.0 - 60.0;
         assert!(
             top >= 400.0,

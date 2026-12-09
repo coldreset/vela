@@ -93,8 +93,22 @@ pub fn hits(_st: &State, _lang: Lang) -> Vec<Hit> {
         Hit::new(MARGIN + 170.0, 306.0, 158.0, 96.0, RADIUS, Act::Go("boot")),
         Hit::new(MARGIN, 414.0, 158.0, 96.0, RADIUS, Act::Tool(0)),
         Hit::new(MARGIN + 170.0, 414.0, 158.0, 96.0, RADIUS, Act::Tool(2)),
-        Hit::new(MARGIN, 544.0, 328.0, 146.0, RADIUS_INNER, Act::Go("timeline")),
-        Hit::new(MARGIN, ENTRY_Y, 158.0, ENTRY_H, ENTRY_H * 0.5, Act::Go("triage")),
+        Hit::new(
+            MARGIN,
+            544.0,
+            328.0,
+            146.0,
+            RADIUS_INNER,
+            Act::Go("timeline"),
+        ),
+        Hit::new(
+            MARGIN,
+            ENTRY_Y,
+            158.0,
+            ENTRY_H,
+            ENTRY_H * 0.5,
+            Act::Go("triage"),
+        ),
         Hit::new(
             MARGIN + 170.0,
             ENTRY_Y,
@@ -143,7 +157,15 @@ fn hero(c: &mut Canvas, st: &State, lang: Lang) {
         AMBER.fade(0.55),
     );
 
-    c.text(&st.device, left - 0.5, y + 70.0, 22.0, Weight::Semibold, TEXT, 0.1);
+    c.text(
+        &st.device,
+        left - 0.5,
+        y + 70.0,
+        22.0,
+        Weight::Semibold,
+        TEXT,
+        0.1,
+    );
     c.text(
         &format!("{} · {} · {}", st.codename, st.soc, st.firmware),
         left,
@@ -217,11 +239,7 @@ fn quick_actions(c: &mut Canvas, st: &State, lang: Lang) {
     // counts come from the state, so the cards stay truthful as sources and
     // systems are added
     let notes = [
-        format!(
-            "{} {}",
-            st.packages().len(),
-            pick(lang, "个包", "pkgs")
-        ),
+        format!("{} {}", st.packages().len(), pick(lang, "个包", "pkgs")),
         format!("{} {}", st.systems.len(), pick(lang, "个系统", "systems")),
         if st.data_mounted {
             pick(lang, "可用", "ready").to_string()
@@ -268,7 +286,15 @@ fn quick_actions(c: &mut Canvas, st: &State, lang: Lang) {
             TEXT,
             0.1,
         );
-        c.text(q.sub.get(lang), x + 14.0, y + 91.0, 9.5, Weight::Mono, TEXT_DIM, 0.1);
+        c.text(
+            q.sub.get(lang),
+            x + 14.0,
+            y + 91.0,
+            9.5,
+            Weight::Mono,
+            TEXT_DIM,
+            0.1,
+        );
     }
 }
 
@@ -290,7 +316,15 @@ fn console(c: &mut Canvas, st: &State, lang: Lang) {
     };
     let sock_color = if st.adb_running { MINT } else { TEXT_DIM };
     let sw = c.text_width(sock, 9.0, Weight::Mono, 0.9);
-    c.text_right(sock, x + w - 14.0, y + 23.0, 9.0, Weight::Mono, sock_color, 0.9);
+    c.text_right(
+        sock,
+        x + w - 14.0,
+        y + 23.0,
+        9.0,
+        Weight::Mono,
+        sock_color,
+        0.9,
+    );
     c.circle(x + w - 14.0 - sw - 8.0, y + 19.5, 2.6, sock_color);
     widgets::divider(c, x + 14.0, y + 34.0, w - 28.0);
 

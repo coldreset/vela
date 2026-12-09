@@ -76,9 +76,7 @@ impl AvbInfo {
         if head.len() < 124 || &head[..4] != b"AVB0" {
             return None;
         }
-        let be32 = |o: usize| {
-            u32::from_be_bytes([head[o], head[o + 1], head[o + 2], head[o + 3]])
-        };
+        let be32 = |o: usize| u32::from_be_bytes([head[o], head[o + 1], head[o + 2], head[o + 3]]);
         let be64 = |o: usize| {
             let mut v: u64 = 0;
             for i in 0..8 {
@@ -117,7 +115,6 @@ impl AvbInfo {
     }
 }
 
-
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct InnerPart {
     /// Bare name without slot suffix (`boot`, `system`, …).
@@ -127,7 +124,10 @@ pub struct InnerPart {
 
 impl InnerPart {
     pub fn new(name: impl Into<String>, bytes: u64) -> Self {
-        Self { name: into_bare_name(&name.into()), bytes }
+        Self {
+            name: into_bare_name(&name.into()),
+            bytes,
+        }
     }
 }
 
@@ -148,7 +148,11 @@ pub struct PackageFacts {
 
 impl PackageFacts {
     pub fn total_write_bytes(&self) -> u64 {
-        self.partitions.iter().map(|p| p.bytes).sum::<u64>().max(self.expanded_bytes)
+        self.partitions
+            .iter()
+            .map(|p| p.bytes)
+            .sum::<u64>()
+            .max(self.expanded_bytes)
     }
 
     pub fn partition(&self, name: &str) -> Option<&InnerPart> {
@@ -188,11 +192,11 @@ pub fn detect(head: &[u8]) -> Format {
         return Format::Ext4;
     }
     // erofs superblock magic at 1024 (0xE2E1F5E0 little-endian).
-    if head.len() >= 1028 && &head[1024..1028] == [0xE2, 0xE1, 0xF5, 0xE0] {
+    if head.len() >= 1028 && head[1024..1028] == [0xE2, 0xE1, 0xF5, 0xE0] {
         return Format::Erofs;
     }
     // f2fs magic at 1024 (bytes 0x10 0x20 0xF5 0xF2).
-    if head.len() >= 1028 && &head[1024..1028] == [0x10, 0x20, 0xF5, 0xF2] {
+    if head.len() >= 1028 && head[1024..1028] == [0x10, 0x20, 0xF5, 0xF2] {
         return Format::F2fs;
     }
     Format::Unknown
@@ -210,10 +214,7 @@ pub fn sparse_info(head: &[u8]) -> Option<(u64, u32)> {
 
 /// `boot_b.img` → `boot`; `lineage-22.1.zip` → `lineage-22.1`.
 pub fn into_bare_name(file_name: &str) -> String {
-    let base = file_name
-        .rsplit(['/', '\\'])
-        .next()
-        .unwrap_or(file_name);
+    let base = file_name.rsplit(['/', '\\']).next().unwrap_or(file_name);
     let mut stem = base.to_ascii_lowercase();
     for ext in [".tar.zst", ".tar.gz", ".img", ".bin", ".zip", ".gz", ".zst"] {
         if let Some(stripped) = stem.strip_suffix(ext) {
@@ -410,7 +411,9 @@ fn inspect_path_inner(path: &Path, hash: bool) -> std::io::Result<PackageFacts> 
             facts.expanded_bytes as f64 / 1_073_741_824.0
         ));
         if facts.is_delta {
-            facts.notes.push("增量包 · 需要设备上的原分区作为源".to_string());
+            facts
+                .notes
+                .push("增量包 · 需要设备上的原分区作为源".to_string());
         }
     }
     Ok(facts)
@@ -430,7 +433,10 @@ mod tests {
         assert_eq!(into_bare_name("boot_b.img"), "boot");
         assert_eq!(into_bare_name("C:\\x\\init_boot_a.img"), "init_boot");
         assert_eq!(into_bare_name("lineage-22.1.zip"), "lineage-22.1");
-        assert_eq!(into_bare_name("debian-trixie-arm64.tar.zst"), "debian-trixie-arm64");
+        assert_eq!(
+            into_bare_name("debian-trixie-arm64.tar.zst"),
+            "debian-trixie-arm64"
+        );
         assert_eq!(into_bare_name("super.img"), "super");
     }
 

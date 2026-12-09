@@ -21,8 +21,8 @@ pub const RECIPE_EXPONENT: u32 = 65537;
 
 /// The ASN.1 `DigestInfo` prefix for SHA-256, as PKCS#1 v1.5 requires.
 const DIGEST_INFO: [u8; 19] = [
-    0x30, 0x31, 0x30, 0x0d, 0x06, 0x09, 0x60, 0x86, 0x48, 0x01, 0x65, 0x03, 0x04, 0x02, 0x01,
-    0x05, 0x00, 0x04, 0x20,
+    0x30, 0x31, 0x30, 0x0d, 0x06, 0x09, 0x60, 0x86, 0x48, 0x01, 0x65, 0x03, 0x04, 0x02, 0x01, 0x05,
+    0x00, 0x04, 0x20,
 ];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -101,7 +101,7 @@ fn encoded_message(k: usize, digest: &[u8; 32]) -> Option<Vec<u8>> {
 }
 
 fn parse_hex(text: &str) -> Option<Vec<u8>> {
-    if text.is_empty() || text.len() % 2 != 0 {
+    if text.is_empty() || !text.len().is_multiple_of(2) {
         return None;
     }
     let digits: Vec<u8> = text.bytes().collect();
@@ -248,7 +248,10 @@ mod tests {
     #[test]
     fn a_signature_of_the_wrong_length_is_refused() {
         let short = &bytes(SIGNED)[..255];
-        assert_eq!(verify_recipe(SAMPLE.as_bytes(), short), Err(SigError::Length));
+        assert_eq!(
+            verify_recipe(SAMPLE.as_bytes(), short),
+            Err(SigError::Length)
+        );
     }
 
     #[test]

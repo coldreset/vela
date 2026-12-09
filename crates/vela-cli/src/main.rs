@@ -210,7 +210,9 @@ fn main() -> ExitCode {
                 }
             }
             "--dry-run" => dry_run = true,
-            other if other.starts_with('-') => return usage_error(&format!("unknown flag {other}")),
+            other if other.starts_with('-') => {
+                return usage_error(&format!("unknown flag {other}"))
+            }
             other => {
                 if command.is_empty() {
                     command = other.to_string();
@@ -254,9 +256,7 @@ fn main() -> ExitCode {
             None => return usage_error("apply needs a package path"),
         },
         "make-part" => match (package_path.as_deref(), part_name.as_deref(), want_size) {
-            (Some(p), Some(part), Some(bytes)) if bytes > 0 => {
-                cmd_make_part(p, part, bytes)
-            }
+            (Some(p), Some(part), Some(bytes)) if bytes > 0 => cmd_make_part(p, part, bytes),
             _ => return usage_error("make-part needs <file> --part <name> --size <bytes>"),
         },
         "restore" => match (package_path.as_deref(), from.as_deref()) {
@@ -264,12 +264,7 @@ fn main() -> ExitCode {
             _ => return usage_error("restore needs <partition> --from <backup> --yes"),
         },
         "disk-test" => match package_path.as_deref() {
-            Some(p) => cmd_disk_test(
-                &p.to_string_lossy(),
-                backup_dir.as_deref(),
-                yes,
-                full,
-            ),
+            Some(p) => cmd_disk_test(&p.to_string_lossy(), backup_dir.as_deref(), yes, full),
             None => return usage_error("disk-test needs a partition name"),
         },
         "super" => match package_path {
@@ -328,12 +323,10 @@ fn fail(message: &str) -> ExitCode {
 }
 
 fn load_device(explicit: Option<&Path>) -> Result<DeviceSpec, String> {
-    let path = explicit
-        .map(|p| p.to_path_buf())
-        .or_else(|| {
-            let candidate = PathBuf::from("fixtures/nezha.toml");
-            candidate.exists().then_some(candidate)
-        });
+    let path = explicit.map(|p| p.to_path_buf()).or_else(|| {
+        let candidate = PathBuf::from("fixtures/nezha.toml");
+        candidate.exists().then_some(candidate)
+    });
     match path {
         Some(p) => {
             let text = std::fs::read_to_string(&p)
@@ -377,7 +370,11 @@ fn cmd_inspect(path: &Path, json: bool) -> Result<ExitCode, String> {
     }
     println!("sha256    {}", facts.sha256);
     if !facts.partitions.is_empty() {
-        println!("写入      {} 个分区 · {}", facts.partitions.len(), format_size(facts.expanded_bytes));
+        println!(
+            "写入      {} 个分区 · {}",
+            facts.partitions.len(),
+            format_size(facts.expanded_bytes)
+        );
         let width = facts
             .partitions
             .iter()
@@ -420,6 +417,7 @@ fn cmd_plan(
     })
 }
 
+#[allow(clippy::too_many_arguments)]
 fn cmd_apply(
     path: &Path,
     dev: &DeviceSpec,
@@ -477,7 +475,12 @@ fn cmd_apply(
     let mut package = apply::PackagePayload::new(&bytes).ok();
     let parts_with_data = package
         .as_ref()
-        .map(|p| plan.steps.iter().filter(|s| p.has_data_for(&s.part)).count())
+        .map(|p| {
+            plan.steps
+                .iter()
+                .filter(|s| p.has_data_for(&s.part))
+                .count()
+        })
         .unwrap_or(0);
 
     let source_line = if parts_with_data == plan.steps.len() && parts_with_data > 0 {
@@ -500,7 +503,11 @@ fn cmd_apply(
         where_to,
         plan.package,
         if dev.ab {
-            if plan.slot == 0 { "a" } else { "b" }
+            if plan.slot == 0 {
+                "a"
+            } else {
+                "b"
+            }
         } else {
             "-"
         },
@@ -528,8 +535,8 @@ fn cmd_apply(
             } else {
                 disk_dir.unwrap().join(format!("{name}.img"))
             };
-            let disk = vela_io::FileDisk::open(&path)
-                .map_err(|e| format!("{}: {e}", path.display()))?;
+            let disk =
+                vela_io::FileDisk::open(&path).map_err(|e| format!("{}: {e}", path.display()))?;
             map.insert(&name, disk);
         }
         match pkg.as_mut() {
@@ -593,9 +600,7 @@ fn cmd_make_part(path: &Path, part: &str, bytes: u64) -> Result<ExitCode, String
     if bytes > 256 * 1024 * 1024 {
         return Err("make-part refuses more than 256 MiB".to_string());
     }
-    let data: Vec<u8> = (0..bytes)
-        .map(|i| ((i * 31 + 7) % 251) as u8)
-        .collect();
+    let data: Vec<u8> = (0..bytes).map(|i| ((i * 31 + 7) % 251) as u8).collect();
     let op = fx::op(0, 0, 0, bytes);
     let update = fx::partition_update_with_ops(part, Some(bytes), &[op]);
     let manifest = fx::field_bytes(13, &update);
@@ -619,8 +624,8 @@ fn cmd_restore(part: &str, from: &Path, yes: bool) -> Result<ExitCode, String> {
     }
     let data = std::fs::read(from).map_err(|e| format!("{}: {e}", from.display()))?;
     let path = PathBuf::from("/dev/block/by-name").join(part);
-    let mut disk = vela_io::FileDisk::open(&path)
-        .map_err(|e| format!("{}: {e}", path.display()))?;
+    let mut disk =
+        vela_io::FileDisk::open(&path).map_err(|e| format!("{}: {e}", path.display()))?;
     if data.len() as u64 > disk.size() {
         return Err(format!("{} is larger than {part}", from.display()));
     }
@@ -659,8 +664,8 @@ fn cmd_disk_test(
         return Err("disk-test only allows dtbo_b for the first real write".to_string());
     }
     let path = PathBuf::from("/dev/block/by-name").join(part);
-    let mut disk = vela_io::FileDisk::open(&path)
-        .map_err(|e| format!("{}: {e}", path.display()))?;
+    let mut disk =
+        vela_io::FileDisk::open(&path).map_err(|e| format!("{}: {e}", path.display()))?;
     let size = disk.size();
     if size < 8192 {
         return Err(format!("{} is only {size} bytes", path.display()));
@@ -678,7 +683,8 @@ fn cmd_disk_test(
     disk.read_at(offset, &mut original)
         .map_err(|e| format!("read original: {e}"))?;
     let backup_path = dir.join(format!("{part}-tail.bak"));
-    std::fs::write(&backup_path, &original).map_err(|e| format!("{}: {e}", backup_path.display()))?;
+    std::fs::write(&backup_path, &original)
+        .map_err(|e| format!("{}: {e}", backup_path.display()))?;
 
     let pattern: Vec<u8> = (0..4096u32).map(|i| ((i * 31 + 7) % 251) as u8).collect();
     println!(
@@ -715,7 +721,10 @@ fn cmd_disk_test(
 
     match (write_check, restore) {
         (Ok(()), Ok(())) => {
-            println!("  ✓ write + read-back ok · original restored from {}", backup_path.display());
+            println!(
+                "  ✓ write + read-back ok · original restored from {}",
+                backup_path.display()
+            );
             Ok(ExitCode::SUCCESS)
         }
         (Err(e), Ok(())) => Err(format!("write check failed ({e}); original restored")),
@@ -738,8 +747,8 @@ fn disk_test_full(
     let backup_path = dir.join(format!("{part}-full.bak"));
 
     // 1. stream the whole original partition to a backup file
-    let mut backup = File::create(&backup_path)
-        .map_err(|e| format!("{}: {e}", backup_path.display()))?;
+    let mut backup =
+        File::create(&backup_path).map_err(|e| format!("{}: {e}", backup_path.display()))?;
     let mut buf = vec![0u8; 1024 * 1024];
     let mut offset = 0u64;
     while offset < size {
@@ -766,8 +775,8 @@ fn disk_test_full(
         let mut off = 0u64;
         while off < size {
             let want = (size - off).min(buf.len() as u64) as usize;
-            for i in 0..want {
-                buf[i] = (((off + i as u64) * 31 + 7) % 251) as u8;
+            for (i, byte) in buf.iter_mut().take(want).enumerate() {
+                *byte = (((off + i as u64) * 31 + 7) % 251) as u8;
             }
             disk.write_at(off, &buf[..want])
                 .map_err(|e| format!("write: {e}"))?;
@@ -780,9 +789,9 @@ fn disk_test_full(
             let want = (size - off).min(check.len() as u64) as usize;
             disk.read_at(off, &mut check[..want])
                 .map_err(|e| format!("read back: {e}"))?;
-            for i in 0..want {
+            for (i, got) in check.iter().take(want).enumerate() {
                 let expected = (((off + i as u64) * 31 + 7) % 251) as u8;
-                if check[i] != expected {
+                if *got != expected {
                     return Err(format!("pattern mismatch at byte {}", off + i as u64));
                 }
             }
@@ -793,8 +802,8 @@ fn disk_test_full(
 
     // 3. restore the whole backup, then compare hashes
     let restore = (|| -> Result<(), String> {
-        let mut backup = File::open(&backup_path)
-            .map_err(|e| format!("{}: {e}", backup_path.display()))?;
+        let mut backup =
+            File::open(&backup_path).map_err(|e| format!("{}: {e}", backup_path.display()))?;
         let mut off = 0u64;
         while off < size {
             let want = (size - off).min(buf.len() as u64) as usize;
@@ -843,7 +852,9 @@ fn hash_file(path: &Path) -> Result<String, String> {
     let mut hasher = Sha256::new();
     let mut buf = vec![0u8; 1024 * 1024];
     loop {
-        let n = file.read(&mut buf).map_err(|e| format!("{}: {e}", path.display()))?;
+        let n = file
+            .read(&mut buf)
+            .map_err(|e| format!("{}: {e}", path.display()))?;
         if n == 0 {
             break;
         }
@@ -1113,12 +1124,16 @@ fn cmd_fetch(
             }
         }
     };
-    let verdict = fetch_to(&plan, dest, &transport, &mut cb)
-        .map_err(|e| format!("download failed: {e}"))?;
+    let verdict =
+        fetch_to(&plan, dest, &transport, &mut cb).map_err(|e| format!("download failed: {e}"))?;
 
     match verdict {
         Verified::Ok { bytes, sha256 } => {
-            println!("校验  通过 · {} · sha256 {}", format_size(bytes), &sha256[..16]);
+            println!(
+                "校验  通过 · {} · sha256 {}",
+                format_size(bytes),
+                &sha256[..16]
+            );
             println!("落盘  {}", dest.display());
             Ok(ExitCode::SUCCESS)
         }
@@ -1166,7 +1181,10 @@ fn cmd_update(
     println!("可更新 · {} 个文件", release.artifacts.len());
 
     for a in &release.artifacts {
-        let size = a.size.map(format_size).unwrap_or_else(|| "未知大小".to_string());
+        let size = a
+            .size
+            .map(format_size)
+            .unwrap_or_else(|| "未知大小".to_string());
         let hash = a
             .sha256
             .as_deref()
@@ -1243,7 +1261,11 @@ fn print_plan(plan: &Plan, dev: &DeviceSpec) {
         "写入预演  {} → slot {} · {} · {}",
         plan.package,
         if dev.ab {
-            if plan.slot == 0 { "a" } else { "b" }
+            if plan.slot == 0 {
+                "a"
+            } else {
+                "b"
+            }
         } else {
             "-"
         },
@@ -1265,7 +1287,11 @@ fn print_plan(plan: &Plan, dev: &DeviceSpec) {
             i + 1,
             step.target,
             step.action.label(),
-            if step.bytes == 0 { "—".to_string() } else { format_size(step.bytes) },
+            if step.bytes == 0 {
+                "—".to_string()
+            } else {
+                format_size(step.bytes)
+            },
             step.note()
         );
     }
@@ -1358,7 +1384,11 @@ fn plan_json(p: &Plan) -> String {
             )
         })
         .collect();
-    let warnings: Vec<String> = p.warnings.iter().map(|w| format!("\"{}\"", esc(w))).collect();
+    let warnings: Vec<String> = p
+        .warnings
+        .iter()
+        .map(|w| format!("\"{}\"", esc(w)))
+        .collect();
     format!(
         "{{\"kind\":\"plan\",\"package\":\"{}\",\"slot\":{},\"bytes\":{},\"backup\":{},\"eta_secs\":{},\"dry_run\":{},\"blocking\":{},\"steps\":[{}],\"warnings\":[{}]}}",
         esc(&p.package),

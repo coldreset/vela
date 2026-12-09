@@ -152,7 +152,13 @@ pub fn draw_into(c: &mut Canvas, id: &str, st: &State, lang: Lang) {
 }
 
 /// Render one page onto a fresh canvas.
-pub fn render(id: &str, st: &State, lang: Lang, scale: f32, fonts: &Fonts) -> Result<Canvas, String> {
+pub fn render(
+    id: &str,
+    st: &State,
+    lang: Lang,
+    scale: f32,
+    fonts: &Fonts,
+) -> Result<Canvas, String> {
     if find(id).is_none() {
         return Err(format!("unknown page '{id}'"));
     }

@@ -16,12 +16,12 @@ pub fn hits(st: &State, _lang: Lang) -> Vec<Hit> {
     let x = MARGIN;
     let w = 328.0;
     let mut v = Vec::new();
-    for i in 0..st.systems.len() {
+    for (i, system) in st.systems.iter().enumerate() {
         let y = LIST_Y + (CARD_H + GAP) * i as f32;
         // every card marks that system as the next boot; the chevron on a DSU or
         // file-backed card opens its details
         v.push(Hit::new(x, y, w, CARD_H, RADIUS, Act::SelectSystem(i)));
-        if st.systems[i].file_backed || st.systems[i].kind == SystemKind::Dsu {
+        if system.file_backed || system.kind == SystemKind::Dsu {
             v.push(Hit::new(
                 x + w - 40.0,
                 y + 52.0,
@@ -91,20 +91,46 @@ pub fn draw(c: &mut Canvas, st: &State, lang: Lang) {
         let text_x = x + 74.0;
         let text_w = w - 76.0 - 18.0;
 
-        let name = c.ellipsize(sys.name.get(lang), w - 76.0 - 100.0, 13.5, Weight::Medium, 0.0);
+        let name = c.ellipsize(
+            sys.name.get(lang),
+            w - 76.0 - 100.0,
+            13.5,
+            Weight::Medium,
+            0.0,
+        );
         c.text(&name, text_x, y + 33.0, 13.5, Weight::Medium, TEXT, 0.0);
 
         let sub = c.ellipsize(sys.sub.get(lang), text_w, 8.5, Weight::Mono, 0.2);
         c.text(&sub, text_x, y + 50.0, 8.5, Weight::Mono, TEXT_DIM, 0.2);
 
         let note = c.ellipsize(sys.note.get(lang), text_w, 8.5, Weight::Mono, 0.2);
-        c.text(&note, text_x, y + 67.0, 8.5, Weight::Mono, tint.fade(0.62), 0.2);
+        c.text(
+            &note,
+            text_x,
+            y + 67.0,
+            8.5,
+            Weight::Mono,
+            tint.fade(0.62),
+            0.2,
+        );
 
         // status tag, top right; size on the bottom line
         if sys.active {
-            widgets::chip(c, x + w - 16.0 - 56.0, y + 14.0, pick(lang, "当前", "ACTIVE"), MINT);
+            widgets::chip(
+                c,
+                x + w - 16.0 - 56.0,
+                y + 14.0,
+                pick(lang, "当前", "ACTIVE"),
+                MINT,
+            );
         } else if is_next {
-            widgets::chip(c, x + w - 16.0 - 52.0, y + 14.0, pick(lang, "下次", "NEXT"), CYAN);
+            widgets::chip(
+                c,
+                x + w - 16.0 - 52.0,
+                y + 14.0,
+                pick(lang, "下次", "NEXT"),
+                CYAN,
+            );
         } else if sys.level == Level::Warn {
             c.text_right(
                 pick(lang, "未就绪", "NOT READY"),
@@ -127,7 +153,15 @@ pub fn draw(c: &mut Canvas, st: &State, lang: Lang) {
             );
         }
 
-        c.text_right(&sys.size, x + w - 24.0, y + 67.0, 10.0, Weight::Mono, TEXT_MUTED, 0.3);
+        c.text_right(
+            &sys.size,
+            x + w - 24.0,
+            y + 67.0,
+            10.0,
+            Weight::Mono,
+            TEXT_MUTED,
+            0.3,
+        );
         // a small caret marks a detail page or an editable size
         if sys.file_backed || sys.kind == SystemKind::Dsu {
             widgets::chevron(c, x + w - 16.0, y + 64.0, 10.0, TEXT_FAINT);
@@ -140,7 +174,12 @@ pub fn draw(c: &mut Canvas, st: &State, lang: Lang) {
     let target_name = target.map(|s| s.name.get(lang)).unwrap_or("—");
     let target_active = target.map(|s| s.active).unwrap_or(false);
     let target_dsu = target.map(|s| s.kind == SystemKind::Dsu).unwrap_or(false);
-    widgets::section_label(c, ny - 10.0, pick(lang, "下次启动", "NEXT BOOT"), Some("REBOOT"));
+    widgets::section_label(
+        c,
+        ny - 10.0,
+        pick(lang, "下次启动", "NEXT BOOT"),
+        Some("REBOOT"),
+    );
     widgets::card(c, x, ny, w, 92.0);
     icons::draw(c, Icon::Boot, x + 18.0, ny + 18.0, 16.0, CYAN);
     c.text(
@@ -159,15 +198,43 @@ pub fn draw(c: &mut Canvas, st: &State, lang: Lang) {
     let tname = c.ellipsize(target_name, w - 110.0, 15.0, Weight::Medium, 0.0);
     c.text(&tname, x + 18.0, ny + 52.0, 15.0, Weight::Medium, TEXT, 0.0);
     let sub = if st.boot_switch_confirm {
-        pick(lang, "再点一次确认 · 会立即重启", "tap again to confirm · reboots now")
+        pick(
+            lang,
+            "再点一次确认 · 会立即重启",
+            "tap again to confirm · reboots now",
+        )
     } else if target_active {
-        pick(lang, "当前运行 · 只读状态 · 无倒计时", "running · read only · no countdown")
+        pick(
+            lang,
+            "当前运行 · 只读状态 · 无倒计时",
+            "running · read only · no countdown",
+        )
     } else if target_dsu {
-        pick(lang, "切换 = 启用 DSU 并重启", "switching enables DSU and reboots")
+        pick(
+            lang,
+            "切换 = 启用 DSU 并重启",
+            "switching enables DSU and reboots",
+        )
     } else {
-        pick(lang, "切换 = 停用 DSU 回到原厂并重启", "switching disables DSU, returns to stock and reboots")
+        pick(
+            lang,
+            "切换 = 停用 DSU 回到原厂并重启",
+            "switching disables DSU, returns to stock and reboots",
+        )
     };
-    c.text(sub, x + 18.0, ny + 72.0, 9.0, Weight::Mono, if st.boot_switch_confirm { AMBER } else { TEXT_DIM }, 0.2);
+    c.text(
+        sub,
+        x + 18.0,
+        ny + 72.0,
+        9.0,
+        Weight::Mono,
+        if st.boot_switch_confirm {
+            AMBER
+        } else {
+            TEXT_DIM
+        },
+        0.2,
+    );
 
     // round arrow button
     let bcy = ny + 46.0;
@@ -184,15 +251,39 @@ pub fn draw(c: &mut Canvas, st: &State, lang: Lang) {
         pick(lang, "切换系统", "Switch")
     };
     widgets::button_ghost(c, x, by, half, 46.0, switch_label, Icon::Layers);
-    widgets::button_ghost(c, x + half + 12.0, by, half, 46.0, pick(lang, "重启", "Reboot"), Icon::Power);
+    widgets::button_ghost(
+        c,
+        x + half + 12.0,
+        by,
+        half,
+        46.0,
+        pick(lang, "重启", "Reboot"),
+        Icon::Power,
+    );
 
     // ---- journal --------------------------------------------------------
     let ly = by + 46.0 + 16.0;
     let lh = c.height() - NAV_GAP - NAV_H - 16.0 - ly;
     widgets::well(c, x, ly, w, lh);
-    c.text("boot.log", x + 14.0, ly + 22.0, 10.0, Weight::Mono, TEXT_DIM, 0.3);
+    c.text(
+        "boot.log",
+        x + 14.0,
+        ly + 22.0,
+        10.0,
+        Weight::Mono,
+        TEXT_DIM,
+        0.3,
+    );
     let journal = pick(lang, "日志", "JOURNAL");
-    c.text_right(journal, x + w - 14.0, ly + 22.0, 9.0, Weight::Mono, TEXT_FAINT, 0.9);
+    c.text_right(
+        journal,
+        x + w - 14.0,
+        ly + 22.0,
+        9.0,
+        Weight::Mono,
+        TEXT_FAINT,
+        0.9,
+    );
     widgets::divider(c, x + 14.0, ly + 32.0, w - 28.0);
 
     let dsu_level = match st.dsu {

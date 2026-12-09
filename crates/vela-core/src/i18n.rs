@@ -106,7 +106,7 @@ pub fn familiar_model(model: &str) -> Cow<'_, str> {
 
 /// How the zone picker names a zone in each language. English keeps the IANA
 /// id; Chinese uses the city people recognise.
-pub fn timezone_label<'a>(zone: &'a str, lang: Lang) -> &'a str {
+pub fn timezone_label(zone: &str, lang: Lang) -> &str {
     if lang == Lang::En {
         return zone;
     }
@@ -147,18 +147,27 @@ pub struct Txt {
 
 impl Txt {
     pub const fn new(zh: &'static str, en: &'static str) -> Self {
-        Self { zh: Cow::Borrowed(zh), en: Cow::Borrowed(en) }
+        Self {
+            zh: Cow::Borrowed(zh),
+            en: Cow::Borrowed(en),
+        }
     }
 
     /// Text built at runtime, in both languages.
     pub fn owned(zh: impl Into<String>, en: impl Into<String>) -> Self {
-        Self { zh: Cow::Owned(zh.into()), en: Cow::Owned(en.into()) }
+        Self {
+            zh: Cow::Owned(zh.into()),
+            en: Cow::Owned(en.into()),
+        }
     }
 
     /// Same text in both languages.
     pub fn same(s: impl Into<String>) -> Self {
         let s = s.into();
-        Self { zh: Cow::Owned(s.clone()), en: Cow::Owned(s) }
+        Self {
+            zh: Cow::Owned(s.clone()),
+            en: Cow::Owned(s),
+        }
     }
 
     pub fn get(&self, lang: Lang) -> &str {
@@ -184,7 +193,10 @@ mod tests {
     fn familiar_model_normalizes_other_brands() {
         assert_eq!(familiar_model("Xiaomi 17 Pro"), "Xiaomi 17 Pro");
         assert_eq!(familiar_model("Xiaomi Xiaomi 17 Pro"), "Xiaomi 17 Pro");
-        assert_eq!(familiar_model("samsung Galaxy S23 Ultra"), "Samsung Galaxy S23 Ultra");
+        assert_eq!(
+            familiar_model("samsung Galaxy S23 Ultra"),
+            "Samsung Galaxy S23 Ultra"
+        );
         assert_eq!(familiar_model("oneplus 12"), "OnePlus 12");
         assert_eq!(familiar_model("OnePlus OnePlus 12"), "OnePlus 12");
         assert_eq!(familiar_model("Redmi K70 Pro"), "Redmi K70 Pro");
@@ -206,4 +218,3 @@ mod tests {
         assert_eq!(timezone_label("Mars/Olympus", Lang::Zh), "Mars/Olympus");
     }
 }
-

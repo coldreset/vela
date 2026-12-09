@@ -66,11 +66,20 @@ pub fn hits(st: &State, _lang: Lang) -> Vec<Hit> {
     v.push(if st.plan_preview_only && !st.plan_apply_allowed {
         // a dead button still answers: it says why it is dead
         let (zh, en) = if !st.plan_apply_refusal.is_empty() {
-            (st.plan_apply_refusal.to_string(), st.plan_apply_refusal.to_string())
+            (
+                st.plan_apply_refusal.to_string(),
+                st.plan_apply_refusal.to_string(),
+            )
         } else if st.plan_super_locked {
-            ("super 写入未开放 · VABC 需快照".to_string(), "super writes disabled · VABC needs snapshots".to_string())
+            (
+                "super 写入未开放 · VABC 需快照".to_string(),
+                "super writes disabled · VABC needs snapshots".to_string(),
+            )
         } else {
-            ("只读预演 · 本版不写入".to_string(), "preview only · this build does not write".to_string())
+            (
+                "只读预演 · 本版不写入".to_string(),
+                "preview only · this build does not write".to_string(),
+            )
         };
         Hit::new(x, ay, 196.0, 48.0, 24.0, Act::Note(Txt::owned(zh, en)))
     } else {
@@ -105,7 +114,16 @@ fn verdict(c: &mut Canvas, st: &State, lang: Lang) {
     widgets::card(c, x, y, w, h);
     c.rounded_vgrad(x, y, w, 56.0, RADIUS, CYAN.fade(0.07), CYAN.fade(0.0));
 
-    widgets::icon_tile(c, x + 16.0, y + 20.0, 44.0, RADIUS_INNER, CYAN, Icon::Download, 22.0);
+    widgets::icon_tile(
+        c,
+        x + 16.0,
+        y + 20.0,
+        44.0,
+        RADIUS_INNER,
+        CYAN,
+        Icon::Download,
+        22.0,
+    );
 
     // a second system is one file in /data, not a set of partitions
     let on_rootfs = st.source().map(|s| s.id) == Some("rootfs");
@@ -149,14 +167,22 @@ fn steps(c: &mut Canvas, st: &State, lang: Lang) {
         c,
         top,
         pick(lang, "写入内容", "PLANNED WRITES"),
-        Some(&pick(lang, "按顺序", "in order").to_string()),
+        Some(pick(lang, "按顺序", "in order")),
     );
 
     let card_y = top + 10.0;
     let row_h = ROW_H;
     let h = st.plan.len() as f32 * row_h;
     widgets::card(c, x, card_y, w, h);
-    c.rounded_vgrad(x, card_y, w, h, RADIUS, SURFACE_HI.fade(0.35), SURFACE_HI.fade(0.0));
+    c.rounded_vgrad(
+        x,
+        card_y,
+        w,
+        h,
+        RADIUS,
+        SURFACE_HI.fade(0.35),
+        SURFACE_HI.fade(0.0),
+    );
 
     for (i, step) in st.plan.iter().enumerate() {
         let ry = card_y + i as f32 * row_h;
@@ -167,7 +193,15 @@ fn steps(c: &mut Canvas, st: &State, lang: Lang) {
 
         c.rounded(x, ry + 14.0, 3.0, row_h - 28.0, 1.5, color.fade(0.85));
 
-        c.text(&step.part, x + 16.0, ry + 26.0, 11.5, Weight::Mono, TEXT, 0.3);
+        c.text(
+            &step.part,
+            x + 16.0,
+            ry + 26.0,
+            11.5,
+            Weight::Mono,
+            TEXT,
+            0.3,
+        );
         c.text(
             step.action.get(lang),
             x + 16.0,
@@ -179,8 +213,20 @@ fn steps(c: &mut Canvas, st: &State, lang: Lang) {
         );
 
         // a step that writes nothing (erase, slot switch) has no size to show
-        let size = if step.bytes == 0 { "—".to_string() } else { human_size(step.bytes) };
-        c.text_right(&size, x + w - 16.0, ry + 26.0, 11.0, Weight::Mono, TEXT_MUTED, 0.3);
+        let size = if step.bytes == 0 {
+            "—".to_string()
+        } else {
+            human_size(step.bytes)
+        };
+        c.text_right(
+            &size,
+            x + w - 16.0,
+            ry + 26.0,
+            11.0,
+            Weight::Mono,
+            TEXT_MUTED,
+            0.3,
+        );
         let note = step.note.get(lang);
         let nw = c.text_width(note, 8.5, Weight::Mono, 0.3);
         c.text(
@@ -314,7 +360,15 @@ fn risk(c: &mut Canvas, st: &State, lang: Lang) {
 
     c.text(mark, x + 16.0, y + 26.0, 12.0, Weight::Mono, color, 0.0);
     c.text(&head, x + 30.0, y + 26.0, 11.5, Weight::Medium, color, 0.0);
-    c.text(&body, x + 30.0, y + 45.0, 9.5, Weight::Regular, TEXT_DIM, 0.0);
+    c.text(
+        &body,
+        x + 30.0,
+        y + 45.0,
+        9.5,
+        Weight::Regular,
+        TEXT_DIM,
+        0.0,
+    );
 }
 
 fn facts(c: &mut Canvas, st: &State, lang: Lang) {
@@ -358,7 +412,11 @@ fn facts(c: &mut Canvas, st: &State, lang: Lang) {
         // a fresh file has nothing to roll back to; say that instead of
         // promising an undo that does not exist
         if st.plan_backup == 0 {
-            pick(lang, "新建文件 · 失败即停止", "a new file · stops on failure")
+            pick(
+                lang,
+                "新建文件 · 失败即停止",
+                "a new file · stops on failure",
+            )
         } else {
             pick(lang, "失败自动回滚", "auto rollback on failure")
         },
@@ -402,7 +460,19 @@ fn actions(c: &mut Canvas, st: &State, lang: Lang) {
     } else if st.plan_preview_only {
         let locked = st.plan_super_locked;
         c.rounded(x, y, 196.0, 48.0, 24.0, SURFACE_HI.fade(0.7));
-        c.rounded_stroke(x, y, 196.0, 48.0, 24.0, 1.0, if locked { RED.fade(0.35) } else { MINT.fade(0.35) });
+        c.rounded_stroke(
+            x,
+            y,
+            196.0,
+            48.0,
+            24.0,
+            1.0,
+            if locked {
+                RED.fade(0.35)
+            } else {
+                MINT.fade(0.35)
+            },
+        );
         let label = if !st.plan_apply_refusal.is_empty() {
             pick(lang, "不能写 · 点按看原因", "cannot write · tap for why")
         } else if locked {
@@ -417,7 +487,11 @@ fn actions(c: &mut Canvas, st: &State, lang: Lang) {
             y + 30.0,
             13.0,
             Weight::Medium,
-            if locked { RED.fade(0.9) } else { MINT.fade(0.9) },
+            if locked {
+                RED.fade(0.9)
+            } else {
+                MINT.fade(0.9)
+            },
             0.2,
         );
     } else if st.plan_risk.blocked() {

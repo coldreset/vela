@@ -157,9 +157,17 @@ impl DeviceSpec {
                 }
                 let name = rest.trim_end_matches(']').trim().to_string();
                 if name.is_empty() {
-                    return Err(DeviceError { line: lineno, message: "empty partition name".into() });
+                    return Err(DeviceError {
+                        line: lineno,
+                        message: "empty partition name".into(),
+                    });
                 }
-                current = Some(Partition { name, size: 0, logical: false, fs: None });
+                current = Some(Partition {
+                    name,
+                    size: 0,
+                    logical: false,
+                    fs: None,
+                });
                 continue;
             }
             let Some((key, value)) = line.split_once('=') else {
@@ -177,7 +185,7 @@ impl DeviceSpec {
                     "soc" => dev.soc = value.into(),
                     "firmware" => dev.firmware = value.into(),
                     "ab" => dev.ab = parse_bool(value, lineno)?,
-            "virtual_ab" | "vabc" => dev.virtual_ab = parse_bool(value, lineno)?,
+                    "virtual_ab" | "vabc" => dev.virtual_ab = parse_bool(value, lineno)?,
                     "slots" => dev.slots = parse_num(value, lineno)? as u8,
                     "avb" => dev.avb = parse_bool(value, lineno)?,
                     "fbe" => dev.fbe = parse_bool(value, lineno)?,
@@ -211,14 +219,18 @@ impl DeviceSpec {
             dev.partitions.push(part);
         }
         if dev.codename.is_empty() {
-            return Err(DeviceError { line: 0, message: "missing `codename`".into() });
+            return Err(DeviceError {
+                line: 0,
+                message: "missing `codename`".into(),
+            });
         }
         Ok(dev)
     }
 }
 
 /// `boot_b` → `boot`; `super` → `super`.
-pub fn strip_slot(name: &str) -> &str {    if let Some(base) = name.strip_suffix("_a") {
+pub fn strip_slot(name: &str) -> &str {
+    if let Some(base) = name.strip_suffix("_a") {
         return base;
     }
     if let Some(base) = name.strip_suffix("_b") {
@@ -270,10 +282,14 @@ pub(crate) fn strip_comment(value: &str) -> &str {
     value
 }
 
-fn parse_bool(value: &str, line: usize) -> Result<bool, DeviceError> {    match value.to_ascii_lowercase().as_str() {
+fn parse_bool(value: &str, line: usize) -> Result<bool, DeviceError> {
+    match value.to_ascii_lowercase().as_str() {
         "true" | "yes" | "on" | "1" => Ok(true),
         "false" | "no" | "off" | "0" => Ok(false),
-        _ => Err(DeviceError { line, message: format!("`{value}` is not a boolean") }),
+        _ => Err(DeviceError {
+            line,
+            message: format!("`{value}` is not a boolean"),
+        }),
     }
 }
 
@@ -311,19 +327,84 @@ pub fn demo_nezha() -> DeviceSpec {
         boot_count: 3,
         max_boot_count: 5,
         partitions: vec![
-            Partition { name: "boot_a".into(), size: 100_663_296, logical: false, fs: None },
-            Partition { name: "boot_b".into(), size: 100_663_296, logical: false, fs: None },
-            Partition { name: "init_boot_a".into(), size: 8_388_608, logical: false, fs: None },
-            Partition { name: "init_boot_b".into(), size: 8_388_608, logical: false, fs: None },
-            Partition { name: "dtbo_a".into(), size: 25_165_824, logical: false, fs: None },
-            Partition { name: "dtbo_b".into(), size: 25_165_824, logical: false, fs: None },
-            Partition { name: "vbmeta_a".into(), size: 8_192, logical: false, fs: None },
-            Partition { name: "vbmeta_b".into(), size: 8_192, logical: false, fs: None },
-            Partition { name: "super".into(), size: 9_126_805_504, logical: false, fs: None },
-            Partition { name: "userdata".into(), size: 512_110_100_480, logical: false, fs: Some("f2fs".into()) },
-            Partition { name: "system".into(), size: 3_221_225_472, logical: true, fs: Some("erofs".into()) },
-            Partition { name: "vendor".into(), size: 1_073_741_824, logical: true, fs: Some("erofs".into()) },
-            Partition { name: "product".into(), size: 2_147_483_648, logical: true, fs: Some("erofs".into()) },
+            Partition {
+                name: "boot_a".into(),
+                size: 100_663_296,
+                logical: false,
+                fs: None,
+            },
+            Partition {
+                name: "boot_b".into(),
+                size: 100_663_296,
+                logical: false,
+                fs: None,
+            },
+            Partition {
+                name: "init_boot_a".into(),
+                size: 8_388_608,
+                logical: false,
+                fs: None,
+            },
+            Partition {
+                name: "init_boot_b".into(),
+                size: 8_388_608,
+                logical: false,
+                fs: None,
+            },
+            Partition {
+                name: "dtbo_a".into(),
+                size: 25_165_824,
+                logical: false,
+                fs: None,
+            },
+            Partition {
+                name: "dtbo_b".into(),
+                size: 25_165_824,
+                logical: false,
+                fs: None,
+            },
+            Partition {
+                name: "vbmeta_a".into(),
+                size: 8_192,
+                logical: false,
+                fs: None,
+            },
+            Partition {
+                name: "vbmeta_b".into(),
+                size: 8_192,
+                logical: false,
+                fs: None,
+            },
+            Partition {
+                name: "super".into(),
+                size: 9_126_805_504,
+                logical: false,
+                fs: None,
+            },
+            Partition {
+                name: "userdata".into(),
+                size: 512_110_100_480,
+                logical: false,
+                fs: Some("f2fs".into()),
+            },
+            Partition {
+                name: "system".into(),
+                size: 3_221_225_472,
+                logical: true,
+                fs: Some("erofs".into()),
+            },
+            Partition {
+                name: "vendor".into(),
+                size: 1_073_741_824,
+                logical: true,
+                fs: Some("erofs".into()),
+            },
+            Partition {
+                name: "product".into(),
+                size: 2_147_483_648,
+                logical: true,
+                fs: Some("erofs".into()),
+            },
         ],
     }
 }

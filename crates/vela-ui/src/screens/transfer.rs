@@ -7,7 +7,7 @@
 
 use vela_core::tokens::*;
 use vela_core::{
-    human_size, pick, mmss, Fetch, FetchState, Icon, Lang, State, AMBER, CYAN, MARGIN, MINT, RED,
+    human_size, mmss, pick, Fetch, FetchState, Icon, Lang, State, AMBER, CYAN, MARGIN, MINT, RED,
     SURFACE_HI, TEXT, TEXT_DIM, TEXT_FAINT, TEXT_MUTED,
 };
 
@@ -114,16 +114,36 @@ pub fn draw(c: &mut Canvas, st: &State, lang: Lang) {
     widgets::card(c, x, WIFI_Y, w, WIFI_H);
     let wifi = &st.wifi;
     let known = wifi.known;
-    let dot = if known && wifi.connected { MINT } else { TEXT_FAINT };
+    let dot = if known && wifi.connected {
+        MINT
+    } else {
+        TEXT_FAINT
+    };
     icons::draw(c, Icon::Wifi, x + 16.0, WIFI_Y + 20.0, 18.0, dot);
     let ssid = if known {
         wifi.ssid.get(lang)
     } else {
         pick(lang, "Wi-Fi 未读取", "Wi-Fi not read")
     };
-    c.text(ssid, x + 44.0, WIFI_Y + 31.0, 14.5, Weight::Medium, TEXT, 0.2);
+    c.text(
+        ssid,
+        x + 44.0,
+        WIFI_Y + 31.0,
+        14.5,
+        Weight::Medium,
+        TEXT,
+        0.2,
+    );
     let ip = if known { wifi.ip.as_ref() } else { "—" };
-    c.text(ip, x + 44.0, WIFI_Y + 49.0, 9.5, Weight::Mono, TEXT_FAINT, 0.3);
+    c.text(
+        ip,
+        x + 44.0,
+        WIFI_Y + 49.0,
+        9.5,
+        Weight::Mono,
+        TEXT_FAINT,
+        0.3,
+    );
 
     if known {
         let bars_x = x + w - 18.0 - 20.0;
@@ -196,7 +216,16 @@ pub fn draw(c: &mut Canvas, st: &State, lang: Lang) {
     } else {
         for (i, fetch) in st.fetches.iter().enumerate() {
             let h = card_height(st, i);
-            fetch_card(c, lang, fetch, x, card_top(st, i), w, h, i == st.fetch_selected);
+            fetch_card(
+                c,
+                lang,
+                fetch,
+                x,
+                card_top(st, i),
+                w,
+                h,
+                i == st.fetch_selected,
+            );
         }
     }
 
@@ -313,7 +342,15 @@ fn url_overlay(c: &mut Canvas, st: &State, lang: Lang) {
                 MINT.fade(0.45),
             );
         }
-        c.text(label, x + 24.0, fy + 15.0, 8.5, Weight::Mono, TEXT_FAINT, 0.6);
+        c.text(
+            label,
+            x + 24.0,
+            fy + 15.0,
+            8.5,
+            Weight::Mono,
+            TEXT_FAINT,
+            0.6,
+        );
         let shown = c.ellipsize(value, w - 48.0, 11.0, Weight::Mono, 0.0);
         c.text(&shown, x + 24.0, fy + 31.0, 11.0, Weight::Mono, TEXT, 0.0);
         if on {
@@ -380,13 +417,27 @@ fn fetch_card(
 
     let name = c.ellipsize(fetch.name.get(lang), w - 96.0, 11.5, Weight::Mono, 0.1);
     c.text(&name, x + 16.0, y + 27.0, 11.5, Weight::Mono, TEXT, 0.1);
-    widgets::tag(c, x + w - 74.0, y + 25.0, fetch.state.label().get(lang), color);
+    widgets::tag(
+        c,
+        x + w - 74.0,
+        y + 25.0,
+        fetch.state.label().get(lang),
+        color,
+    );
 
     if !active {
         // a landed file: where it came from, how big, and the hash that matched
         let meta = format!("{} · {}", human_size(fetch.total), fetch.sha256);
         let meta = c.ellipsize(&meta, w - 32.0, 9.0, Weight::Mono, 0.25);
-        c.text(&meta, x + 16.0, y + 46.0, 9.0, Weight::Mono, TEXT_FAINT, 0.25);
+        c.text(
+            &meta,
+            x + 16.0,
+            y + 46.0,
+            9.0,
+            Weight::Mono,
+            TEXT_FAINT,
+            0.25,
+        );
         return;
     }
 
@@ -412,7 +463,12 @@ fn fetch_card(
         if fetch.verified {
             pick(lang, "sha256 通过", "sha256 matched").to_string()
         } else {
-            pick(lang, "没有校验值 · 不能当作可刷的包", "no hash · not flashable").to_string()
+            pick(
+                lang,
+                "没有校验值 · 不能当作可刷的包",
+                "no hash · not flashable",
+            )
+            .to_string()
         }
     } else if fetch.state == FetchState::Paused {
         pick(lang, "已暂停 · .part 还在", "paused · .part kept").to_string()
@@ -421,7 +477,15 @@ fn fetch_card(
     } else {
         pick(lang, "还没有开始", "not started").to_string()
     };
-    c.text_right(&right, x + w - 16.0, y + 80.0, 9.5, Weight::Mono, color, 0.3);
+    c.text_right(
+        &right,
+        x + w - 16.0,
+        y + 80.0,
+        9.5,
+        Weight::Mono,
+        color,
+        0.3,
+    );
 
     widgets::progress(c, x + 16.0, y + 96.0, w - 32.0, 6.0, frac, color);
 
@@ -437,7 +501,15 @@ fn fetch_card(
     // destination on the right of the same line: this is the line that says
     // "a file in /data", not "a partition"
     let dest = c.ellipsize(fetch.dest.as_ref(), w - 150.0, 9.0, Weight::Mono, 0.1);
-    c.text_right(&dest, x + w - 16.0, y + 120.0, 9.0, Weight::Mono, TEXT_FAINT, 0.1);
+    c.text_right(
+        &dest,
+        x + w - 16.0,
+        y + 120.0,
+        9.0,
+        Weight::Mono,
+        TEXT_FAINT,
+        0.1,
+    );
 
     if !fetch.error.is_empty() {
         let err = c.ellipsize(fetch.error.as_ref(), w - 32.0, 9.0, Weight::Mono, 0.1);
@@ -448,7 +520,15 @@ fn fetch_card(
     let by = y + h - 46.0;
     match fetch.state {
         FetchState::Running => {
-            widgets::button_ghost(c, x + 16.0, by, 108.0, 34.0, pick(lang, "暂停", "Pause"), Icon::Pause);
+            widgets::button_ghost(
+                c,
+                x + 16.0,
+                by,
+                108.0,
+                34.0,
+                pick(lang, "暂停", "Pause"),
+                Icon::Pause,
+            );
             widgets::mini_button(
                 c,
                 x + 132.0,
@@ -482,7 +562,11 @@ fn fetch_card(
         }
         FetchState::Verifying => {
             c.text(
-                pick(lang, "校验通过之前不会出现“可以刷”", "nothing is writable until it matches"),
+                pick(
+                    lang,
+                    "校验通过之前不会出现“可以刷”",
+                    "nothing is writable until it matches",
+                ),
                 x + 16.0,
                 by + 22.0,
                 9.0,
@@ -606,8 +690,8 @@ pub fn hits(st: &State, lang: Lang) -> Vec<Hit> {
             0.0,
             SCREEN_W,
         )
-            .into_iter()
-            .enumerate()
+        .into_iter()
+        .enumerate()
         {
             v.push(Hit::new(kx, ky, kw, kh, RADIUS_SM, Act::UrlKey(i)));
         }

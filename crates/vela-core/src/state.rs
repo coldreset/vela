@@ -509,7 +509,7 @@ pub struct State {
     pub fsck_exit: Option<i32>,
     pub fsck_error: Option<String>,
 
-/// Backup / restore overlay opened from Tools.
+    /// Backup / restore overlay opened from Tools.
     pub show_backup: bool,
     /// False dumps a partition into `/data/vela/backup`, true writes one back.
     pub backup_restore: bool,

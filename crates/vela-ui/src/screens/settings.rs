@@ -85,7 +85,15 @@ pub fn draw(c: &mut Canvas, st: &State, lang: Lang) {
         let ry = 120.0 + row_h * i as f32;
         let mid = ry + row_h * 0.5;
         icons::draw(c, s.icon, x + 17.0, mid - 8.0, 16.0, TEXT_DIM);
-        c.text(s.title.get(lang), x + 45.0, mid + 4.6, 12.5, Weight::Medium, TEXT_MUTED, 0.0);
+        c.text(
+            s.title.get(lang),
+            x + 45.0,
+            mid + 4.6,
+            12.5,
+            Weight::Medium,
+            TEXT_MUTED,
+            0.0,
+        );
 
         match s.toggle {
             Some(on) => widgets::toggle(c, x + w - 16.0 - 38.0, mid, on),
@@ -96,7 +104,15 @@ pub fn draw(c: &mut Canvas, st: &State, lang: Lang) {
                     s.value.get(lang)
                 };
                 if !value.is_empty() {
-                    c.text_right(value, x + w - 34.0, mid + 4.0, 9.5, Weight::Mono, TEXT_FAINT, 0.4);
+                    c.text_right(
+                        value,
+                        x + w - 34.0,
+                        mid + 4.0,
+                        9.5,
+                        Weight::Mono,
+                        TEXT_FAINT,
+                        0.4,
+                    );
                 }
                 widgets::chevron(c, x + w - 22.0, mid, 12.0, TEXT_FAINT);
             }
@@ -122,7 +138,15 @@ pub fn draw(c: &mut Canvas, st: &State, lang: Lang) {
         let ry = card_y + 38.0 * i as f32;
         let mid = ry + 19.0;
         c.text(k, x + 18.0, mid + 3.6, 9.0, Weight::Mono, TEXT_FAINT, 1.0);
-        c.text_right(v, x + w - 18.0, mid + 4.0, 10.0, Weight::Mono, TEXT_MUTED, 0.2);
+        c.text_right(
+            v,
+            x + w - 18.0,
+            mid + 4.0,
+            10.0,
+            Weight::Mono,
+            TEXT_MUTED,
+            0.2,
+        );
         if i + 1 < facts.len() {
             widgets::divider(c, x + 18.0, ry + 38.0, w - 36.0);
         }
@@ -135,7 +159,15 @@ pub fn draw(c: &mut Canvas, st: &State, lang: Lang) {
         st.codename,
         if st.slot == 0 { "a" } else { "b" }
     );
-    c.text_center(&mark, c.width() * 0.5, fy, 9.0, Weight::Mono, TEXT_FAINT, 1.2);
+    c.text_center(
+        &mark,
+        c.width() * 0.5,
+        fy,
+        9.0,
+        Weight::Mono,
+        TEXT_FAINT,
+        1.2,
+    );
 
     widgets::nav(c, lang, 4);
 }
@@ -147,9 +179,25 @@ fn timezone_picker(c: &mut Canvas, st: &State, lang: Lang) {
     let h = SCREEN_H - 80.0 - top;
     widgets::card(c, x, top, w, h);
 
-    c.text("TIME ZONE", x + 16.0, top + 24.0, 9.5, Weight::Mono, TEXT_MUTED, 1.2);
+    c.text(
+        "TIME ZONE",
+        x + 16.0,
+        top + 24.0,
+        9.5,
+        Weight::Mono,
+        TEXT_MUTED,
+        1.2,
+    );
     let count = format!("{:02}", TIMEZONES.len());
-    c.text_right(&count, x + w - 16.0, top + 24.0, 8.5, Weight::Mono, TEXT_FAINT, 0.8);
+    c.text_right(
+        &count,
+        x + w - 16.0,
+        top + 24.0,
+        8.5,
+        Weight::Mono,
+        TEXT_FAINT,
+        0.8,
+    );
     widgets::divider(c, x + 16.0, top + 34.0, w - 32.0);
 
     for (i, zone) in TIMEZONES.iter().enumerate() {
@@ -166,7 +214,15 @@ fn timezone_picker(c: &mut Canvas, st: &State, lang: Lang) {
             0.2,
         );
         if selected {
-            c.text_right(pick(lang, "当前", "current"), x + w - 18.0, ry + 17.0, 8.5, Weight::Mono, MINT, 0.6);
+            c.text_right(
+                pick(lang, "当前", "current"),
+                x + w - 18.0,
+                ry + 17.0,
+                8.5,
+                Weight::Mono,
+                MINT,
+                0.6,
+            );
         }
         if i + 1 < TIMEZONES.len() {
             widgets::divider(c, x + 18.0, ry + LIST_ROW, w - 36.0);

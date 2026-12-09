@@ -272,9 +272,13 @@ Partition table:
                 .unwrap()
                 .as_nanos()
         ));
-        std::fs::File::create(&path).unwrap().set_len(64 * 1024).unwrap();
+        std::fs::File::create(&path)
+            .unwrap()
+            .set_len(64 * 1024)
+            .unwrap();
         let mut disk = FileDisk::open(&path).unwrap();
-        disk.write_at(segment.physical_offset, b"VELA-LOGICAL").unwrap();
+        disk.write_at(segment.physical_offset, b"VELA-LOGICAL")
+            .unwrap();
         disk.sync().unwrap();
         let mut back = [0u8; 12];
         disk.read_at(segment.physical_offset, &mut back).unwrap();

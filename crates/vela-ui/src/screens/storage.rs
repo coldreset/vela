@@ -34,9 +34,7 @@ pub fn hits(st: &State, _lang: Lang) -> Vec<Hit> {
     let w = SCREEN_W - MARGIN * 2.0;
     let mut v = Vec::new();
     let actionable = matches!(st.dsu, DsuState::Installed | DsuState::Disabled);
-    let installable = st.dsu == DsuState::Absent
-        && st.dsu_image.is_some()
-        && !st.dsu_installing;
+    let installable = st.dsu == DsuState::Absent && st.dsu_image.is_some() && !st.dsu_installing;
     if actionable && !st.dsu_installing {
         let primary = if st.dsu == DsuState::Installed {
             Act::DsuDisable
@@ -44,13 +42,18 @@ pub fn hits(st: &State, _lang: Lang) -> Vec<Hit> {
             Act::DsuBootOnce
         };
         v.push(Hit::new(x, ACT_Y, 196.0, 46.0, 23.0, primary));
-        v.push(Hit::new(x + 204.0, ACT_Y, w - 204.0, 46.0, 23.0, Act::DsuWipe));
+        v.push(Hit::new(
+            x + 204.0,
+            ACT_Y,
+            w - 204.0,
+            46.0,
+            23.0,
+            Act::DsuWipe,
+        ));
     } else if installable {
         v.push(Hit::new(x, ACT_Y, w, 46.0, 23.0, Act::DsuInstall));
     }
-    let back_y = if (actionable || installable || st.dsu_installing) && !st.dsu_installing {
-        ACT_Y + 62.0
-    } else if st.dsu_installing {
+    let back_y = if actionable || installable || st.dsu_installing {
         ACT_Y + 62.0
     } else {
         ACT_Y
@@ -68,9 +71,22 @@ pub fn draw(c: &mut Canvas, st: &State, lang: Lang) {
 
     // ---- hero -----------------------------------------------------------
     widgets::card(c, x, HERO_Y, w, HERO_H);
-    widgets::icon_tile(c, x + 16.0, HERO_Y + 18.0, 48.0, 14.0, MINT, Icon::Layers, 24.0);
+    widgets::icon_tile(
+        c,
+        x + 16.0,
+        HERO_Y + 18.0,
+        48.0,
+        14.0,
+        MINT,
+        Icon::Layers,
+        24.0,
+    );
     c.text(
-        pick(lang, "Android 动态系统更新", "Android Dynamic System Updates"),
+        pick(
+            lang,
+            "Android 动态系统更新",
+            "Android Dynamic System Updates",
+        ),
         x + 78.0,
         HERO_Y + 34.0,
         9.0,
@@ -89,7 +105,17 @@ pub fn draw(c: &mut Canvas, st: &State, lang: Lang) {
     );
     let status = dsu_label(st, lang);
     let sw = c.text_width(status, 10.0, Weight::Mono, 0.5);
-    widgets::chip(c, x + w - 16.0 - sw - 22.0, HERO_Y + 18.0, status, if st.dsu == DsuState::Running { MINT } else { CYAN });
+    widgets::chip(
+        c,
+        x + w - 16.0 - sw - 22.0,
+        HERO_Y + 18.0,
+        status,
+        if st.dsu == DsuState::Running {
+            MINT
+        } else {
+            CYAN
+        },
+    );
     c.text(
         pick(
             lang,
@@ -107,17 +133,24 @@ pub fn draw(c: &mut Canvas, st: &State, lang: Lang) {
     // ---- facts ----------------------------------------------------------
     widgets::card(c, x, FACTS_Y, w, FACTS_H);
     let facts = [
-        (
-            pick(lang, "状态", "status"),
-            status.to_string(),
-        ),
+        (pick(lang, "状态", "status"), status.to_string()),
         (
             pick(lang, "存储", "storage"),
-            pick(lang, "独立 userdata · 在 /data 里", "separate userdata · inside /data").to_string(),
+            pick(
+                lang,
+                "独立 userdata · 在 /data 里",
+                "separate userdata · inside /data",
+            )
+            .to_string(),
         ),
         (
             pick(lang, "切换", "switch"),
-            pick(lang, "Vela 设置下次启动 · 手动重启", "Vela sets next boot · reboot manually").to_string(),
+            pick(
+                lang,
+                "Vela 设置下次启动 · 手动重启",
+                "Vela sets next boot · reboot manually",
+            )
+            .to_string(),
         ),
         (
             pick(lang, "原厂", "stock"),
@@ -138,7 +171,11 @@ pub fn draw(c: &mut Canvas, st: &State, lang: Lang) {
         &format!(
             "/data {} · {}",
             human_size(st.data_free),
-            pick(lang, "DSU 的 userdata 由 gsi_tool 管理", "DSU userdata is managed by gsi_tool"),
+            pick(
+                lang,
+                "DSU 的 userdata 由 gsi_tool 管理",
+                "DSU userdata is managed by gsi_tool"
+            ),
         ),
         x,
         ACT_Y - 22.0,
@@ -149,13 +186,15 @@ pub fn draw(c: &mut Canvas, st: &State, lang: Lang) {
     );
 
     let actionable = matches!(st.dsu, DsuState::Installed | DsuState::Disabled);
-    let installable = st.dsu == DsuState::Absent
-        && st.dsu_image.is_some()
-        && !st.dsu_installing;
+    let installable = st.dsu == DsuState::Absent && st.dsu_image.is_some() && !st.dsu_installing;
     if st.dsu_installing {
         widgets::card(c, x, ACT_Y, w, 46.0);
         c.text(
-            pick(lang, "后台安装 GSI · 状态每 2 秒刷新", "background GSI install · refreshes every 2s"),
+            pick(
+                lang,
+                "后台安装 GSI · 状态每 2 秒刷新",
+                "background GSI install · refreshes every 2s",
+            ),
             x + 16.0,
             ACT_Y + 28.0,
             10.5,
@@ -174,14 +213,8 @@ pub fn draw(c: &mut Canvas, st: &State, lang: Lang) {
         );
     } else if actionable {
         let (label, color) = match st.dsu {
-            DsuState::Installed => (
-                pick(lang, "停用 DSU", "Disable DSU"),
-                AMBER,
-            ),
-            _ => (
-                pick(lang, "启用并重启", "Enable & reboot"),
-                MINT,
-            ),
+            DsuState::Installed => (pick(lang, "停用 DSU", "Disable DSU"), AMBER),
+            _ => (pick(lang, "启用并重启", "Enable & reboot"), MINT),
         };
         widgets::button_solid(c, x, ACT_Y, 196.0, 46.0, label, Icon::Power, color);
         let wipe = if st.dsu_wipe_confirm {
@@ -201,15 +234,7 @@ pub fn draw(c: &mut Canvas, st: &State, lang: Lang) {
                 RED,
             );
         } else {
-            widgets::button_ghost(
-                c,
-                x + 204.0,
-                ACT_Y,
-                w - 204.0,
-                46.0,
-                wipe,
-                Icon::Wrench,
-            );
+            widgets::button_ghost(c, x + 204.0, ACT_Y, w - 204.0, 46.0, wipe, Icon::Wrench);
         }
         widgets::button_ghost(
             c,

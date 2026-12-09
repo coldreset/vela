@@ -42,7 +42,8 @@ impl<'a> Ico<'a> {
         if filled {
             self.c.circle(cx, cy, r * self.size, self.color);
         } else {
-            self.c.circle_stroke(cx, cy, r * self.size, self.stroke, self.color);
+            self.c
+                .circle_stroke(cx, cy, r * self.size, self.stroke, self.color);
         }
     }
 
@@ -63,7 +64,14 @@ impl<'a> Ico<'a> {
 /// Draw `icon` inside the box starting at (x, y) with side `size` (dp).
 pub fn draw(c: &mut Canvas, icon: Icon, x: f32, y: f32, size: f32, color: Rgba) {
     let stroke = (size * 0.088).max(1.1);
-    let mut i = Ico { c, x, y, size, stroke, color };
+    let mut i = Ico {
+        c,
+        x,
+        y,
+        size,
+        stroke,
+        color,
+    };
     match icon {
         Icon::Home => {
             i.poly(&[(0.12, 0.46), (0.5, 0.14), (0.88, 0.46)]);

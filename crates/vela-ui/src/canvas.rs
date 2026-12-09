@@ -72,7 +72,12 @@ impl Canvas {
         let w = (width_dp * scale).round() as u32;
         let h = (height_dp * scale).round() as u32;
         let pixmap = Pixmap::new(w, h).expect("canvas: invalid size");
-        Self { pixmap, scale, fonts, clip: None }
+        Self {
+            pixmap,
+            scale,
+            fonts,
+            clip: None,
+        }
     }
 
     pub fn width(&self) -> f32 {
@@ -165,8 +170,13 @@ impl Canvas {
         match shader {
             Some(s) => {
                 paint.shader = s;
-                self.pixmap
-                    .fill_path(&path, &paint, FillRule::Winding, Transform::identity(), None);
+                self.pixmap.fill_path(
+                    &path,
+                    &paint,
+                    FillRule::Winding,
+                    Transform::identity(),
+                    None,
+                );
             }
             None => self.fill(&path, top),
         }
@@ -291,7 +301,16 @@ impl Canvas {
 
     /// Circular arc stroke. `start` is degrees measured clockwise from 12
     /// o'clock, `sweep` degrees.
-    pub fn arc(&mut self, cx: f32, cy: f32, r: f32, width: f32, start: f32, sweep: f32, color: Rgba) {
+    pub fn arc(
+        &mut self,
+        cx: f32,
+        cy: f32,
+        r: f32,
+        width: f32,
+        start: f32,
+        sweep: f32,
+        color: Rgba,
+    ) {
         let steps = ((sweep.abs() / 3.0).ceil() as usize).clamp(2, 180);
         let mut pts = Vec::with_capacity(steps + 1);
         for i in 0..=steps {
@@ -344,7 +363,11 @@ impl Canvas {
         let mut out = String::new();
         let mut w = 0.0f32;
         for ch in text.chars() {
-            let font = if primary.has_glyph(ch) { primary } else { fallback };
+            let font = if primary.has_glyph(ch) {
+                primary
+            } else {
+                fallback
+            };
             let adv = font.metrics(ch, px).advance_width / self.scale + tracking;
             if w + adv + ell_w > max_w {
                 break;
@@ -365,7 +388,11 @@ impl Canvas {
         let mut total = 0.0;
         let mut n: usize = 0;
         for ch in text.chars() {
-            let font = if primary.has_glyph(ch) { primary } else { fallback };
+            let font = if primary.has_glyph(ch) {
+                primary
+            } else {
+                fallback
+            };
             total += font.metrics(ch, px).advance_width;
             n += 1;
         }
@@ -398,7 +425,11 @@ impl Canvas {
 
         for ch in text.chars() {
             // Mono labels still contain CJK; fall back to MiSans for those.
-            let font = if primary.has_glyph(ch) { primary } else { fallback };
+            let font = if primary.has_glyph(ch) {
+                primary
+            } else {
+                fallback
+            };
             let (metrics, bitmap) = font.rasterize(ch, px);
             if metrics.width > 0 && metrics.height > 0 {
                 let left = pen + metrics.xmin as f32;
@@ -474,8 +505,7 @@ impl Canvas {
                 d[0] = (sr * cov + d[0] as f32 * inv).min(255.0) as u8;
                 d[1] = (sg * cov + d[1] as f32 * inv).min(255.0) as u8;
                 d[2] = (sb * cov + d[2] as f32 * inv).min(255.0) as u8;
-                data[i + 3] =
-                    ((a + data[i + 3] as f32 / 255.0 * inv) * 255.0).min(255.0) as u8;
+                data[i + 3] = ((a + data[i + 3] as f32 / 255.0 * inv) * 255.0).min(255.0) as u8;
             }
         }
     }

@@ -117,9 +117,21 @@ fn pool(c: &mut Canvas, st: &State, lang: Lang) {
     } else {
         (pick(lang, "可回滚", "restorable"), MINT)
     };
-    c.text_right(tag, x + w - 16.0, POOL_Y + 22.0, 10.0, Weight::Mono, tag_color, 0.3);
+    c.text_right(
+        tag,
+        x + w - 16.0,
+        POOL_Y + 22.0,
+        10.0,
+        Weight::Mono,
+        tag_color,
+        0.3,
+    );
 
-    let verified = st.rollback_entries.iter().filter(|e| !e.sha256.is_empty()).count();
+    let verified = st
+        .rollback_entries
+        .iter()
+        .filter(|e| !e.sha256.is_empty())
+        .count();
     let fill = if st.rollback_entries.is_empty() {
         0.0
     } else {
@@ -132,7 +144,11 @@ fn pool(c: &mut Canvas, st: &State, lang: Lang) {
         w - 32.0,
         5.0,
         fill,
-        if st.rollback_entries.is_empty() { TEXT_FAINT } else { MINT },
+        if st.rollback_entries.is_empty() {
+            TEXT_FAINT
+        } else {
+            MINT
+        },
     );
 
     let zh = format!(
@@ -147,7 +163,15 @@ fn pool(c: &mut Canvas, st: &State, lang: Lang) {
         human_size(bytes),
         verified
     );
-    c.text(pick(lang, &zh, &en), x + 16.0, POOL_Y + 60.0, 9.0, Weight::Mono, TEXT_DIM, 0.3);
+    c.text(
+        pick(lang, &zh, &en),
+        x + 16.0,
+        POOL_Y + 60.0,
+        9.0,
+        Weight::Mono,
+        TEXT_DIM,
+        0.3,
+    );
 }
 
 /// The pool itself: one row per region, tapping arms a rollback.
@@ -164,7 +188,14 @@ fn pool_list(c: &mut Canvas, st: &State, lang: Lang) {
 
     if st.rollback_entries.is_empty() {
         widgets::card(c, x, POOL_LIST_Y, w, 76.0);
-        icons::draw(c, Icon::Clock, x + 18.0, POOL_LIST_Y + 20.0, 16.0, TEXT_FAINT);
+        icons::draw(
+            c,
+            Icon::Clock,
+            x + 18.0,
+            POOL_LIST_Y + 20.0,
+            16.0,
+            TEXT_FAINT,
+        );
         c.text(
             pick(lang, "回滚池是空的", "the pool is empty"),
             x + 46.0,
@@ -198,7 +229,14 @@ fn pool_list(c: &mut Canvas, st: &State, lang: Lang) {
         let ry = POOL_LIST_Y + POOL_ROW * i as f32;
         let mid = ry + POOL_ROW * 0.5;
         if i == st.rollback_selected.saturating_sub(base) {
-            c.rounded(x + 8.0, ry + 2.0, w - 16.0, POOL_ROW - 4.0, RADIUS_SM, SURFACE_HI);
+            c.rounded(
+                x + 8.0,
+                ry + 2.0,
+                w - 16.0,
+                POOL_ROW - 4.0,
+                RADIUS_SM,
+                SURFACE_HI,
+            );
         }
         if i > 0 {
             widgets::divider(c, x + 16.0, ry, w - 32.0);
@@ -210,8 +248,24 @@ fn pool_list(c: &mut Canvas, st: &State, lang: Lang) {
         } else {
             format!("{}..{}", entry.offset, entry.offset + entry.len)
         };
-        c.text_right(&where_, x + w - 92.0, mid + 3.2, 8.5, Weight::Mono, TEXT_DIM, 0.2);
-        c.text_right(&human_size(entry.len), x + w - 52.0, mid + 3.2, 8.5, Weight::Mono, TEXT_DIM, 0.2);
+        c.text_right(
+            &where_,
+            x + w - 92.0,
+            mid + 3.2,
+            8.5,
+            Weight::Mono,
+            TEXT_DIM,
+            0.2,
+        );
+        c.text_right(
+            &human_size(entry.len),
+            x + w - 52.0,
+            mid + 3.2,
+            8.5,
+            Weight::Mono,
+            TEXT_DIM,
+            0.2,
+        );
         let (tag, color) = if st.rollback_confirm && st.rollback_selected == base + i {
             (pick(lang, "再点一次", "tap again"), AMBER)
         } else if entry.sha256.is_empty() {
@@ -240,13 +294,29 @@ fn pool_list(c: &mut Canvas, st: &State, lang: Lang) {
         let mut line_y = y;
         for line in st.rollback_lines.iter().rev().take(3).rev() {
             let shown = c.ellipsize(line, w - 32.0, 8.5, Weight::Mono, 0.0);
-            c.text(&shown, x + 16.0, line_y + 9.0, 8.5, Weight::Mono, TEXT_MUTED, 0.0);
+            c.text(
+                &shown,
+                x + 16.0,
+                line_y + 9.0,
+                8.5,
+                Weight::Mono,
+                TEXT_MUTED,
+                0.0,
+            );
             line_y += 13.0;
         }
     }
     if pool_pages(st) > 1 {
         let py = POOL_LIST_Y + POOL_ROW * ROLLBACK_PAGE as f32 + 8.0;
-        widgets::mini_button(c, x, py, 64.0, 24.0, pick(lang, "‹ 上页", "‹ prev"), TEXT_MUTED);
+        widgets::mini_button(
+            c,
+            x,
+            py,
+            64.0,
+            24.0,
+            pick(lang, "‹ 上页", "‹ prev"),
+            TEXT_MUTED,
+        );
         widgets::mini_button(
             c,
             x + w - 64.0,
@@ -257,7 +327,15 @@ fn pool_list(c: &mut Canvas, st: &State, lang: Lang) {
             TEXT_MUTED,
         );
         let page = format!("{} / {}", st.rollback_page + 1, pool_pages(st));
-        c.text_center(&page, x + w * 0.5, py + 16.0, 9.5, Weight::Mono, TEXT_DIM, 0.2);
+        c.text_center(
+            &page,
+            x + w * 0.5,
+            py + 16.0,
+            9.5,
+            Weight::Mono,
+            TEXT_DIM,
+            0.2,
+        );
     }
 }
 
@@ -278,7 +356,11 @@ fn ledger(c: &mut Canvas, st: &State, lang: Lang) {
         widgets::card(c, x, card_y, w, 96.0);
         icons::draw(c, Icon::Clock, x + 18.0, card_y + 22.0, 18.0, TEXT_FAINT);
         c.text(
-            pick(lang, "这台设备还没有被 Vela 改过", "Vela has not changed this device yet"),
+            pick(
+                lang,
+                "这台设备还没有被 Vela 改过",
+                "Vela has not changed this device yet",
+            ),
             x + 46.0,
             card_y + 34.0,
             13.0,
@@ -323,21 +405,53 @@ fn ledger(c: &mut Canvas, st: &State, lang: Lang) {
             c.circle(rail, y + 10.0, 6.6, MINT.fade(0.14));
         }
 
-        c.text(&ch.time, x + 28.0, y + 14.0, 9.0, Weight::Mono, TEXT_FAINT, 0.5);
+        c.text(
+            &ch.time,
+            x + 28.0,
+            y + 14.0,
+            9.0,
+            Weight::Mono,
+            TEXT_FAINT,
+            0.5,
+        );
         let src = format!(
             "{} {}",
             if ch.reversible { "✓" } else { "×" },
             ch.source.get(lang)
         );
-        c.text_right(&src, x + w, y + 14.0, 8.5, Weight::Mono, color.fade(0.85), 0.5);
+        c.text_right(
+            &src,
+            x + w,
+            y + 14.0,
+            8.5,
+            Weight::Mono,
+            color.fade(0.85),
+            0.5,
+        );
 
         let action = c.ellipsize(ch.action.get(lang), w - 28.0, 12.5, Weight::Medium, 0.0);
-        c.text(&action, x + 28.0, y + 33.0, 12.5, Weight::Medium, TEXT_MUTED, 0.0);
+        c.text(
+            &action,
+            x + 28.0,
+            y + 33.0,
+            12.5,
+            Weight::Medium,
+            TEXT_MUTED,
+            0.0,
+        );
 
         let meta = format!("{} · {}", ch.target, ch.size);
         c.text(&meta, x + 28.0, y + 49.0, 9.5, Weight::Mono, TEXT_DIM, 0.2);
         let hw = c.text_width(&ch.hash, 8.5, Weight::Mono, 0.2);
-        c.text(&ch.hash, x + w - hw, y + 49.0, 8.5, Weight::Mono, TEXT_FAINT, 0.2);
+        c.text(
+            &ch.hash,
+            x + w - hw,
+            y + 49.0,
+            8.5,
+            Weight::Mono,
+            TEXT_FAINT,
+            0.2,
+        );
     }
 
     if st.changes.len() > shown {
@@ -350,6 +464,14 @@ fn ledger(c: &mut Canvas, st: &State, lang: Lang) {
             st.changes.len()
         );
         let line = c.ellipsize(pick(lang, &zh, &en), w - 32.0, 8.5, Weight::Mono, 0.0);
-        c.text(&line, x + 16.0, last + row_h - 6.0, 8.5, Weight::Mono, TEXT_FAINT, 0.0);
+        c.text(
+            &line,
+            x + 16.0,
+            last + row_h - 6.0,
+            8.5,
+            Weight::Mono,
+            TEXT_FAINT,
+            0.0,
+        );
     }
 }

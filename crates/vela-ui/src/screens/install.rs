@@ -94,7 +94,14 @@ pub fn hits(st: &State, lang: Lang) -> Vec<Hit> {
     let oy = ty + 48.0 + 26.0;
     let card_y = oy + 10.0;
     v.push(Hit::new(x, card_y, w, 56.0, RADIUS, Act::ToggleVerify));
-    v.push(Hit::new(x, card_y + 56.0, w, 56.0, RADIUS, Act::ToggleReboot));
+    v.push(Hit::new(
+        x,
+        card_y + 56.0,
+        w,
+        56.0,
+        RADIUS,
+        Act::ToggleReboot,
+    ));
 
     let note_y = card_y + 112.0 + 24.0;
     v.push(Hit::new(x, note_y + 14.0, w, 50.0, 25.0, Act::StartInstall));
@@ -104,7 +111,11 @@ pub fn hits(st: &State, lang: Lang) -> Vec<Hit> {
 
 pub fn draw(c: &mut Canvas, st: &State, lang: Lang) {
     widgets::status_bar(c, st, lang);
-    widgets::header(c, "INSTALL · SOURCE", pick(lang, "安装系统", "Install system"));
+    widgets::header(
+        c,
+        "INSTALL · SOURCE",
+        pick(lang, "安装系统", "Install system"),
+    );
 
     let x = MARGIN;
     let w = c.width() - MARGIN * 2.0;
@@ -207,12 +218,7 @@ pub fn draw(c: &mut Canvas, st: &State, lang: Lang) {
     // ---- packages -------------------------------------------------------
     let total_bytes: u64 = pkgs.iter().map(|p| p.size).sum();
     let hint = format!("{} · {}", pkgs.len(), human_size(total_bytes));
-    widgets::section_label(
-        c,
-        LABEL_Y,
-        pick(lang, "安装包", "PACKAGES"),
-        Some(&hint),
-    );
+    widgets::section_label(c, LABEL_Y, pick(lang, "安装包", "PACKAGES"), Some(&hint));
 
     let list_h = ROW_H * pkgs.len() as f32;
     widgets::card(c, x, LIST_Y, w, list_h);
@@ -221,7 +227,14 @@ pub fn draw(c: &mut Canvas, st: &State, lang: Lang) {
         let ry = LIST_Y + ROW_H * i as f32;
         let selected = i == st.selected_pkg;
         if selected {
-            c.rounded(x + 5.0, ry + 5.0, w - 10.0, ROW_H - 10.0, RADIUS_INNER, SURFACE_HI);
+            c.rounded(
+                x + 5.0,
+                ry + 5.0,
+                w - 10.0,
+                ROW_H - 10.0,
+                RADIUS_INNER,
+                SURFACE_HI,
+            );
             c.rounded_stroke(
                 x + 5.0,
                 ry + 5.0,
@@ -247,7 +260,8 @@ pub fn draw(c: &mut Canvas, st: &State, lang: Lang) {
 
         // provenance: a file that came in through the transfer page says so,
         // because "where did this come from" is part of the answer
-        let from_fetch = i == 0 && st.fetched.is_some() && st.source().map(|s| s.id) == Some("official");
+        let from_fetch =
+            i == 0 && st.fetched.is_some() && st.source().map(|s| s.id) == Some("official");
         let note_text = if from_fetch {
             format!(
                 "{} · {}",
@@ -265,7 +279,15 @@ pub fn draw(c: &mut Canvas, st: &State, lang: Lang) {
         } else {
             AMBER
         };
-        c.text(&note, x + 62.0, ry + 47.0, 9.5, Weight::Mono, note_color, 0.2);
+        c.text(
+            &note,
+            x + 62.0,
+            ry + 47.0,
+            9.5,
+            Weight::Mono,
+            note_color,
+            0.2,
+        );
         if p.verified {
             let nw = c.text_width(&note, 9.5, Weight::Mono, 0.2);
             icons::draw(c, Icon::Check, x + 62.0 + nw + 7.0, ry + 38.0, 11.0, MINT);
@@ -274,7 +296,13 @@ pub fn draw(c: &mut Canvas, st: &State, lang: Lang) {
         // radio
         let cx = x + w - 26.0;
         let cy = ry + ROW_H * 0.5;
-        c.circle_stroke(cx, cy, 8.5, 1.2, if selected { MINT.fade(0.7) } else { BORDER_HI });
+        c.circle_stroke(
+            cx,
+            cy,
+            8.5,
+            1.2,
+            if selected { MINT.fade(0.7) } else { BORDER_HI },
+        );
         if selected {
             c.circle(cx, cy, 4.5, MINT);
         }
@@ -301,10 +329,7 @@ pub fn draw(c: &mut Canvas, st: &State, lang: Lang) {
             1.0,
         );
         c.text(
-            &format!(
-                "/data/vela/rootfs · {} GB",
-                st.rootfs_gb
-            ),
+            &format!("/data/vela/rootfs · {} GB", st.rootfs_gb),
             x + 40.0,
             ty + 39.0,
             10.5,
@@ -312,7 +337,15 @@ pub fn draw(c: &mut Canvas, st: &State, lang: Lang) {
             TEXT_MUTED,
             0.2,
         );
-        c.text_right("SAFE", x + w - 16.0, ty + 29.0, 9.0, Weight::Mono, MINT, 1.0);
+        c.text_right(
+            "SAFE",
+            x + w - 16.0,
+            ty + 29.0,
+            9.0,
+            Weight::Mono,
+            MINT,
+            1.0,
+        );
     } else {
         icons::draw(c, Icon::Layers, x + 15.0, ty + 16.0, 15.0, CYAN);
         c.text(
@@ -338,7 +371,15 @@ pub fn draw(c: &mut Canvas, st: &State, lang: Lang) {
             TEXT_MUTED,
             0.2,
         );
-        c.text_right("AVB OFF", x + w - 16.0, ty + 29.0, 9.0, Weight::Mono, AMBER, 1.0);
+        c.text_right(
+            "AVB OFF",
+            x + w - 16.0,
+            ty + 29.0,
+            9.0,
+            Weight::Mono,
+            AMBER,
+            1.0,
+        );
     }
 
     // ---- options --------------------------------------------------------
@@ -362,7 +403,15 @@ pub fn draw(c: &mut Canvas, st: &State, lang: Lang) {
         let ry = card_y + 56.0 * i as f32;
         let cy = ry + 28.0;
         icons::draw(c, *icon, x + 17.0, cy - 8.0, 16.0, TEXT_DIM);
-        c.text(title, x + 45.0, cy + 4.6, 13.0, Weight::Medium, TEXT_MUTED, 0.0);
+        c.text(
+            title,
+            x + 45.0,
+            cy + 4.6,
+            13.0,
+            Weight::Medium,
+            TEXT_MUTED,
+            0.0,
+        );
         widgets::toggle(c, x + w - 16.0 - 38.0, cy, *on);
         if i == 0 {
             widgets::divider(c, x + 18.0, ry + 56.0, w - 36.0);
@@ -385,31 +434,36 @@ pub fn draw(c: &mut Canvas, st: &State, lang: Lang) {
         pick(
             lang,
             &format!("super 写入未开放 · {} 个步骤只读预演", st.plan.len()),
-            &format!("super writes disabled · {} preview-only steps", st.plan.len()),
+            &format!(
+                "super writes disabled · {} preview-only steps",
+                st.plan.len()
+            ),
         )
         .to_string()
     } else if st.plan_preview_only {
         pick(
             lang,
-            &format!(
-                "{} 个步骤 · 只读预演，不会写盘",
-                st.plan.len()
-            ),
-            &format!(
-                "{} steps · preview only, nothing is written",
-                st.plan.len()
-            ),
+            &format!("{} 个步骤 · 只读预演，不会写盘", st.plan.len()),
+            &format!("{} steps · preview only, nothing is written", st.plan.len()),
         )
         .to_string()
     } else if is_recipe {
         pick(
             lang,
             &format!("配方 {} 步 · 下一步是审阅计划，不写盘", st.recipe_steps()),
-            &format!("{} recipe steps · next you review the plan, nothing is written", st.recipe_steps()),
+            &format!(
+                "{} recipe steps · next you review the plan, nothing is written",
+                st.recipe_steps()
+            ),
         )
         .to_string()
     } else {
-        pick(lang, "将写入 3 个分区 · 预计 1 分 40 秒", "3 partitions · about 1m 40s").to_string()
+        pick(
+            lang,
+            "将写入 3 个分区 · 预计 1 分 40 秒",
+            "3 partitions · about 1m 40s",
+        )
+        .to_string()
     };
     c.text(&note, x, note_y, 9.5, Weight::Mono, TEXT_FAINT, 0.4);
     let picked = pkgs.get(st.selected_pkg).map(|p| p.size).unwrap_or(0);
@@ -481,7 +535,14 @@ fn recipe_list(c: &mut Canvas, st: &State, lang: Lang, x: f32, w: f32) {
         let ry = LIST_Y + ROW_H * i as f32;
         let selected = i == st.recipe;
         if selected {
-            c.rounded(x + 5.0, ry + 5.0, w - 10.0, ROW_H - 10.0, RADIUS_INNER, SURFACE_HI);
+            c.rounded(
+                x + 5.0,
+                ry + 5.0,
+                w - 10.0,
+                ROW_H - 10.0,
+                RADIUS_INNER,
+                SURFACE_HI,
+            );
             c.rounded_stroke(
                 x + 5.0,
                 ry + 5.0,
@@ -512,7 +573,13 @@ fn recipe_list(c: &mut Canvas, st: &State, lang: Lang, x: f32, w: f32) {
 
         let cx = x + w - 26.0;
         let cy = ry + ROW_H * 0.5;
-        c.circle_stroke(cx, cy, 8.5, 1.2, if selected { MINT.fade(0.7) } else { BORDER_HI });
+        c.circle_stroke(
+            cx,
+            cy,
+            8.5,
+            1.2,
+            if selected { MINT.fade(0.7) } else { BORDER_HI },
+        );
         if selected {
             c.circle(cx, cy, 4.5, MINT);
         }
@@ -523,9 +590,17 @@ fn recipe_list(c: &mut Canvas, st: &State, lang: Lang, x: f32, w: f32) {
 
     let by = LIST_Y + list_h + 14.0;
     let label = if st.recipes.get(st.recipe).map(|r| r.sig) == Some(SigState::Verified) {
-        pick(lang, "查看配方计划（可执行）", "Review recipe plan (can run)")
+        pick(
+            lang,
+            "查看配方计划（可执行）",
+            "Review recipe plan (can run)",
+        )
     } else {
-        pick(lang, "查看配方计划（只读）", "Review recipe plan (read only)")
+        pick(
+            lang,
+            "查看配方计划（只读）",
+            "Review recipe plan (read only)",
+        )
     };
     widgets::button_solid(c, x, by, w, 50.0, label, Icon::Chevron, MINT);
 }

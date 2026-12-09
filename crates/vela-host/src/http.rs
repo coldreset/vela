@@ -41,10 +41,7 @@ impl StreamTransport for HttpTransport {
             ));
         }
         if status != 200 && status != 206 {
-            return Err(io::Error::new(
-                io::ErrorKind::Other,
-                format!("server answered {status}"),
-            ));
+            return Err(io::Error::other(format!("server answered {status}")));
         }
         if headers.chunked {
             Ok(Box::new(ChunkedReader::new(reader)))
@@ -104,10 +101,7 @@ impl Read for CurlReader {
             if let Some(mut child) = self.child.take() {
                 let status = child.wait()?;
                 if !status.success() {
-                    return Err(io::Error::new(
-                        io::ErrorKind::Other,
-                        format!("curl failed: {status}"),
-                    ));
+                    return Err(io::Error::other(format!("curl failed: {status}")));
                 }
             }
         }
@@ -185,7 +179,10 @@ fn parse_url(url: &str) -> io::Result<Target> {
         None => (authority.to_string(), 80),
     };
     if host.is_empty() {
-        return Err(io::Error::new(io::ErrorKind::InvalidInput, "no host in URL"));
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "no host in URL",
+        ));
     }
     Ok(Target {
         host,
@@ -261,12 +258,7 @@ impl<R: BufRead> Read for ChunkedReader<R> {
                 self.done = true;
                 return Ok(0);
             }
-            let size = line
-                .trim()
-                .split(';')
-                .next()
-                .unwrap_or("0")
-                .trim();
+            let size = line.trim().split(';').next().unwrap_or("0").trim();
             let size = u64::from_str_radix(size, 16)
                 .map_err(|_| io::Error::new(io::ErrorKind::InvalidData, "bad chunk size"))?;
             if size == 0 {

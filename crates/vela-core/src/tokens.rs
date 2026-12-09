@@ -14,6 +14,7 @@ impl Rgba {
         Self(r, g, b, 255)
     }
 
+    #[allow(clippy::self_named_constructors)]
     pub const fn rgba(r: u8, g: u8, b: u8, a: u8) -> Self {
         Self(r, g, b, a)
     }

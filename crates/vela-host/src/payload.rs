@@ -218,7 +218,12 @@ fn parse_partition_update(buf: &[u8]) -> Option<PayloadPartition> {
     if name.is_empty() {
         return None;
     }
-    Some(PayloadPartition { name, new_size, incremental, ops })
+    Some(PayloadPartition {
+        name,
+        new_size,
+        incremental,
+        ops,
+    })
 }
 
 /// InstallOperation: 1 = type, 2 = data_offset, 3 = data_length,
@@ -251,7 +256,12 @@ fn parse_op(buf: &[u8]) -> Option<PayloadOp> {
     if !has_kind {
         return None;
     }
-    Some(PayloadOp { kind, data_offset, data_length, dst_offset })
+    Some(PayloadOp {
+        kind,
+        data_offset,
+        data_length,
+        dst_offset,
+    })
 }
 
 // ---------------------------------------------------------------------------
@@ -450,7 +460,7 @@ pub mod fixtures {
     }
 
     pub fn field_varint(number: u64, value: u64) -> Vec<u8> {
-        let mut out = varint((number << 3) | 0);
+        let mut out = varint(number << 3);
         out.extend(varint(value));
         out
     }
@@ -554,7 +564,10 @@ mod tests {
         assert_eq!(parsed.version, 2);
         assert_eq!(parsed.partitions.len(), 3);
         assert_eq!(parsed.partition("system").unwrap().new_size, 3_221_225_472);
-        assert_eq!(parsed.total_new_bytes(), 100_663_296 + 3_221_225_472 + 1_073_741_824);
+        assert_eq!(
+            parsed.total_new_bytes(),
+            100_663_296 + 3_221_225_472 + 1_073_741_824
+        );
         assert!(!parsed.is_delta());
     }
 
@@ -567,7 +580,10 @@ mod tests {
 
     #[test]
     fn rejects_wrong_magic() {
-        assert_eq!(parse(b"NOPE123456789012345678").unwrap_err(), PayloadError::NotAPayload);
+        assert_eq!(
+            parse(b"NOPE123456789012345678").unwrap_err(),
+            PayloadError::NotAPayload
+        );
         assert_eq!(parse(b"CrAU").unwrap_err(), PayloadError::TooShort);
     }
 
@@ -590,10 +606,7 @@ mod tests {
 
     #[test]
     fn reads_replace_ops_in_order() {
-        let ops = vec![
-            op(0, 0, 0, 4),
-            op(0, 4, 4, 2),
-        ];
+        let ops = vec![op(0, 0, 0, 4), op(0, 4, 4, 2)];
         let (bin, m) = payload_with_ops(&ops, b"AAAABB");
         let mut r = PayloadReader::new(&bin, &m, "boot").unwrap();
         let mut out = Vec::new();

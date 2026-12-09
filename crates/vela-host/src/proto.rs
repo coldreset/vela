@@ -32,10 +32,17 @@ pub fn read_varint(buf: &[u8], pos: &mut usize) -> Option<u64> {
 pub fn walk(buf: &[u8], mut f: impl FnMut(Field<'_>)) {
     let mut pos = 0usize;
     while pos < buf.len() {
-        let Some(key) = read_varint(buf, &mut pos) else { break };
+        let Some(key) = read_varint(buf, &mut pos) else {
+            break;
+        };
         let number = key >> 3;
         let wire = (key & 0x7) as u8;
-        let mut field = Field { number, wire, varint: 0, bytes: &[] };
+        let mut field = Field {
+            number,
+            wire,
+            varint: 0,
+            bytes: &[],
+        };
         match wire {
             0 => match read_varint(buf, &mut pos) {
                 Some(v) => field.varint = v,
@@ -49,7 +56,9 @@ pub fn walk(buf: &[u8], mut f: impl FnMut(Field<'_>)) {
                 pos += 8;
             }
             2 => {
-                let Some(len) = read_varint(buf, &mut pos) else { break };
+                let Some(len) = read_varint(buf, &mut pos) else {
+                    break;
+                };
                 let len = len as usize;
                 if pos + len > buf.len() {
                     break;
@@ -86,7 +95,10 @@ mod tests {
         let mut pos = 0;
         assert_eq!(read_varint(&[0xac, 0x02], &mut pos), Some(300));
         let mut pos = 0;
-        assert_eq!(read_varint(&[0xff, 0xff, 0xff, 0xff, 0x0f], &mut pos), Some(u32::MAX as u64));
+        assert_eq!(
+            read_varint(&[0xff, 0xff, 0xff, 0xff, 0x0f], &mut pos),
+            Some(u32::MAX as u64)
+        );
     }
 
     #[test]

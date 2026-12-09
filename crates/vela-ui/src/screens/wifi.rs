@@ -65,8 +65,8 @@ pub fn hits(st: &State) -> Vec<Hit> {
             0.0,
             SCREEN_W,
         )
-            .into_iter()
-            .enumerate()
+        .into_iter()
+        .enumerate()
         {
             v.push(Hit::new(kx, ky, kw, kh, RADIUS_SM, Act::WifiKey(i)));
         }
@@ -129,7 +129,11 @@ fn status(c: &mut Canvas, st: &State, lang: Lang, x: f32, w: f32) {
     if !wifi.available {
         icons::draw(c, Icon::Wifi, x + 16.0, STATUS_Y - 2.0, 16.0, AMBER);
         c.text(
-            pick(lang, "这台 recovery 用不了 Wi-Fi", "Wi-Fi is unusable in this recovery"),
+            pick(
+                lang,
+                "这台 recovery 用不了 Wi-Fi",
+                "Wi-Fi is unusable in this recovery",
+            ),
             x + 42.0,
             STATUS_Y + 10.0,
             12.0,
@@ -143,7 +147,15 @@ fn status(c: &mut Canvas, st: &State, lang: Lang, x: f32, w: f32) {
             wifi.reason.as_ref()
         };
         let reason = c.ellipsize(reason, w - 60.0, 9.0, Weight::Mono, 0.2);
-        c.text(&reason, x + 42.0, STATUS_Y + 28.0, 9.0, Weight::Mono, AMBER, 0.2);
+        c.text(
+            &reason,
+            x + 42.0,
+            STATUS_Y + 28.0,
+            9.0,
+            Weight::Mono,
+            AMBER,
+            0.2,
+        );
         return;
     }
 
@@ -157,16 +169,30 @@ fn status(c: &mut Canvas, st: &State, lang: Lang, x: f32, w: f32) {
         pick(lang, "未开启", "off").to_string()
     };
     let line = c.ellipsize(&line, w - 60.0, 12.0, Weight::Medium, 0.0);
-    c.text(&line, x + 42.0, STATUS_Y + 10.0, 12.0, Weight::Medium, TEXT, 0.0);
+    c.text(
+        &line,
+        x + 42.0,
+        STATUS_Y + 10.0,
+        12.0,
+        Weight::Medium,
+        TEXT,
+        0.0,
+    );
 
     let note = if wifi.typing {
         pick(lang, "输入密码后点连接", "type the password, then connect")
     } else if wifi.connecting {
-        pick(lang, "正在连接 · 等地址", "connecting · waiting for an address")
+        pick(
+            lang,
+            "正在连接 · 等地址",
+            "connecting · waiting for an address",
+        )
     } else if wifi.scanning {
         pick(lang, "正在扫描", "scanning")
     } else if !wifi.error.is_empty() {
         wifi.error.as_ref()
+    } else if !wifi.reason.is_empty() {
+        wifi.reason.as_ref()
     } else if wifi.connected {
         pick(lang, "已连接", "connected")
     } else {
@@ -176,11 +202,21 @@ fn status(c: &mut Canvas, st: &State, lang: Lang, x: f32, w: f32) {
         RED
     } else if wifi.connecting || wifi.scanning {
         CYAN
+    } else if !wifi.reason.is_empty() {
+        AMBER
     } else {
         TEXT_DIM
     };
     let note = c.ellipsize(note, w - 60.0, 9.0, Weight::Mono, 0.2);
-    c.text(&note, x + 42.0, STATUS_Y + 28.0, 9.0, Weight::Mono, color, 0.2);
+    c.text(
+        &note,
+        x + 42.0,
+        STATUS_Y + 28.0,
+        9.0,
+        Weight::Mono,
+        color,
+        0.2,
+    );
 }
 
 fn list_step(c: &mut Canvas, st: &State, lang: Lang, x: f32, w: f32) {
@@ -218,7 +254,14 @@ fn list_step(c: &mut Canvas, st: &State, lang: Lang, x: f32, w: f32) {
         let ry = LIST_Y + ROW_H * i as f32;
         let selected = i == st.wifi.selected;
         if selected {
-            c.rounded(x + 6.0, ry + 3.0, w - 12.0, ROW_H - 6.0, RADIUS_SM, SURFACE_HI);
+            c.rounded(
+                x + 6.0,
+                ry + 3.0,
+                w - 12.0,
+                ROW_H - 6.0,
+                RADIUS_SM,
+                SURFACE_HI,
+            );
         }
         let tint = if selected { MINT } else { TEXT_DIM };
         let name = c.ellipsize(&net.ssid, w - 130.0, 11.5, Weight::Mono, 0.1);
@@ -292,11 +335,27 @@ fn password_step(c: &mut Canvas, st: &State, lang: Lang, x: f32, w: f32) {
         0.8,
     );
     let name = c.ellipsize(ssid, w - 80.0, 13.0, Weight::Medium, 0.0);
-    c.text(&name, x + 16.0, TOP + 122.0, 13.0, Weight::Medium, TEXT, 0.0);
+    c.text(
+        &name,
+        x + 16.0,
+        TOP + 122.0,
+        13.0,
+        Weight::Medium,
+        TEXT,
+        0.0,
+    );
 
     let py = password_y();
     widgets::well(c, x + 12.0, py, w - 24.0, 40.0);
-    c.rounded_stroke(x + 12.0, py, w - 24.0, 40.0, RADIUS_SM, 1.0, MINT.fade(0.45));
+    c.rounded_stroke(
+        x + 12.0,
+        py,
+        w - 24.0,
+        40.0,
+        RADIUS_SM,
+        1.0,
+        MINT.fade(0.45),
+    );
     c.text(
         pick(lang, "密码", "Password"),
         x + 24.0,

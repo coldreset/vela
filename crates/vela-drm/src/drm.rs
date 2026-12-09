@@ -31,7 +31,7 @@ use vela_app::{App, Key, SystemCmd};
 use crate::probe;
 use vela_core::tokens::{SCREEN_H, SCREEN_W};
 use vela_core::{Lang, Level};
-use vela_ui::{screens, Fonts};
+use vela_ui::{screens, Act, Fonts};
 
 // ---------------------------------------------------------------- DRM structs
 
@@ -55,8 +55,7 @@ const DRM_MODE_CONNECTOR_WRITEBACK: u32 = 20;
 /// `_IOWR('d', nr, struct)`. `libc::Ioctl` follows the platform ABI: it is
 /// `c_ulong` on glibc and `c_int` on musl/Android.
 fn iowr(nr: u32, size: usize) -> libc::Ioctl {
-    ((3u64 << 30) | ((size as u64) << 16) | ((b'd' as u64) << 8) | nr as u64)
-        as libc::Ioctl
+    ((3u64 << 30) | ((size as u64) << 16) | ((b'd' as u64) << 8) | nr as u64) as libc::Ioctl
 }
 
 #[repr(C)]
@@ -325,11 +324,7 @@ impl Drm {
     fn open(path: &Path) -> io::Result<Self> {
         let file = OpenOptions::new().read(true).write(true).open(path)?;
         let mut res = CardRes::default();
-        ioctl(
-            file.as_raw_fd(),
-            DRM_IOCTL_MODE_GETRESOURCES,
-            &mut res,
-        )?;
+        ioctl(file.as_raw_fd(), DRM_IOCTL_MODE_GETRESOURCES, &mut res)?;
 
         let mut crtc_ids = vec![0u32; res.count_crtcs as usize];
         let mut connector_ids = vec![0u32; res.count_connectors as usize];
@@ -340,11 +335,7 @@ impl Drm {
             count_connectors: connector_ids.len() as u32,
             ..Default::default()
         };
-        ioctl(
-            file.as_raw_fd(),
-            DRM_IOCTL_MODE_GETRESOURCES,
-            &mut res,
-        )?;
+        ioctl(file.as_raw_fd(), DRM_IOCTL_MODE_GETRESOURCES, &mut res)?;
 
         for cid in connector_ids {
             let mut probe = GetConnector {
@@ -394,7 +385,9 @@ impl Drm {
                 ioctl(file.as_raw_fd(), DRM_IOCTL_MODE_GETENCODER, &mut enc)?;
                 if enc.crtc_id != 0 {
                     enc.crtc_id
-                } else if let Some(id) = first_bit(enc.possible_crtcs).and_then(|i| crtc_ids.get(i as usize)) {
+                } else if let Some(id) =
+                    first_bit(enc.possible_crtcs).and_then(|i| crtc_ids.get(i as usize))
+                {
                     *id
                 } else {
                     crtc_ids[0]
@@ -475,14 +468,11 @@ impl Drm {
             fb_id,
             ..Default::default()
         };
-        let _ = ioctl(
-            self.file.as_raw_fd(),
-            DRM_IOCTL_MODE_DIRTYFB,
-            &mut dirty,
-        );
+        let _ = ioctl(self.file.as_raw_fd(), DRM_IOCTL_MODE_DIRTYFB, &mut dirty);
     }
 
-    fn set_master(&self) -> io::Result<()> {        let rc = unsafe { libc::ioctl(self.file.as_raw_fd(), DRM_IOCTL_SET_MASTER) };
+    fn set_master(&self) -> io::Result<()> {
+        let rc = unsafe { libc::ioctl(self.file.as_raw_fd(), DRM_IOCTL_SET_MASTER) };
         if rc < 0 {
             return Err(io::Error::last_os_error());
         }
@@ -589,7 +579,8 @@ fn render(app: &App, fonts: &Fonts, width: u32, height: u32) -> Vec<u8> {
             break;
         }
         let src = &px.data()[y * w as usize * 4..(y + 1) * w as usize * 4];
-        let dst = &mut out[(ty * width as usize + dx) * 4..(ty * width as usize + dx) * 4 + src.len()];
+        let dst =
+            &mut out[(ty * width as usize + dx) * 4..(ty * width as usize + dx) * 4 + src.len()];
         dst.copy_from_slice(src);
     }
     out
@@ -619,8 +610,7 @@ struct InputAbsinfo {
 fn eviocgabs(axis: u16) -> libc::Ioctl {
     // _IOR('E', 0x40 + axis, struct input_absinfo); use libc's target-specific
     // request type because glibc and musl expose different ioctl ABIs.
-    ((2u64 << 30) | (24u64 << 16) | ((b'E' as u64) << 8) | (0x40 + axis as u64))
-        as libc::Ioctl
+    ((2u64 << 30) | (24u64 << 16) | ((b'E' as u64) << 8) | (0x40 + axis as u64)) as libc::Ioctl
 }
 
 const UI_SET_EVBIT: libc::Ioctl = 0x40045564u32 as libc::Ioctl; // _IOW('U', 100, int)
@@ -965,17 +955,10 @@ pub fn run() {
     // read-only probe: no DRM open, no panel takeover
     if has("--device") {
         let d = probe::device_spec();
-        println!(
-            "{} · {} · {} · {}",
-            d.model, d.codename, d.soc, d.firmware
-        );
+        println!("{} · {} · {} · {}", d.model, d.codename, d.soc, d.firmware);
         println!(
             "slot {} · {} slots · VABC {} · AVB {} · FBE {}",
-            d.active_slot,
-            d.slots,
-            d.virtual_ab,
-            d.avb,
-            d.fbe
+            d.active_slot, d.slots, d.virtual_ab, d.avb, d.fbe
         );
         println!(
             "boot {}/{} · vbmeta {} · super {} free · data {} free · {} partitions ({} logical)",
@@ -1104,7 +1087,12 @@ pub fn run() {
         return;
     }
 
-    if has("--dsu-enable") || has("--dsu-boot") || has("--dsu-disable") || has("--dsu-wipe") || has("--reboot") {
+    if has("--dsu-enable")
+        || has("--dsu-boot")
+        || has("--dsu-disable")
+        || has("--dsu-wipe")
+        || has("--reboot")
+    {
         let cmd = if has("--dsu-enable") {
             SystemCmd::DsuEnableOnce
         } else if has("--dsu-boot") {
@@ -1143,7 +1131,9 @@ pub fn run() {
     };
     kmsg(&format!(
         "drm ok: connector {} crtc {} mode {}",
-        drm.connector, drm.crtc, drm.mode.label()
+        drm.connector,
+        drm.crtc,
+        drm.mode.label()
     ));
 
     if has("--probe") || (!has("--run") && !has("--frame")) {
@@ -1151,10 +1141,7 @@ pub fn run() {
         println!("connector {}", drm.connector);
         println!("crtc      {} (available {:?})", drm.crtc, drm.crtc_ids);
         println!("mode      {}", drm.mode.label());
-        println!(
-            "pixels    {}x{}",
-            drm.mode.hdisplay, drm.mode.vdisplay
-        );
+        println!("pixels    {}x{}", drm.mode.hdisplay, drm.mode.vdisplay);
         return;
     }
 
@@ -1295,6 +1282,12 @@ pub fn run() {
         Some("timeline") => app.goto("timeline"),
         Some("settings") => app.goto("settings"),
         _ => {}
+    }
+    // --sheet 让文档/截图脚本能打开某个浮层（现在只有 Wi-Fi）
+    if let Some(name) = value("--sheet") {
+        if name == "wifi" {
+            app.activate(&Act::OpenWifi);
+        }
     }
     let uinput = if has("--uinput-touch") {
         match UinputTouch::create() {
@@ -1449,13 +1442,9 @@ pub fn run() {
             app.set_rollback_pool(probe::rollback_pool());
         }
         if let Some(cmd) = app.take_rollback_cmd() {
-            if let Err(e) = probe::spawn_rollback(
-                &cmd.disk,
-                cmd.offset,
-                cmd.len,
-                &cmd.path,
-                &cmd.sha256,
-            ) {
+            if let Err(e) =
+                probe::spawn_rollback(&cmd.disk, cmd.offset, cmd.len, &cmd.path, &cmd.sha256)
+            {
                 app.set_rollback_error(e);
             }
         }
@@ -1654,9 +1643,14 @@ pub fn run() {
                     "配方已在后台开始 · 原块备份到 /data/vela/backup",
                     "recipe started in the background · original blocks go to /data/vela/backup",
                 ),
-                SystemCmd::SetTimezone(_) => ("时区已保存到 /metadata", "time zone saved in /metadata"),
+                SystemCmd::SetTimezone(_) => {
+                    ("时区已保存到 /metadata", "time zone saved in /metadata")
+                }
                 SystemCmd::Reboot => ("正在重启设备…", "rebooting the device…"),
-                SystemCmd::BootStock => ("已停用 DSU · 正在重启回原厂", "DSU disabled · rebooting to stock"),
+                SystemCmd::BootStock => (
+                    "已停用 DSU · 正在重启回原厂",
+                    "DSU disabled · rebooting to stock",
+                ),
             };
             let is_install = matches!(&cmd, SystemCmd::DsuInstall(_));
             let is_apply = matches!(&cmd, SystemCmd::ApplyPackage(_));

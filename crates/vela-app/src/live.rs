@@ -261,7 +261,7 @@ pub fn refresh(st: &mut State, dev: &DeviceSpec) {
     let slots = slot_label(dev);
     let super_total = dev.partition("super").map(|p| p.size).unwrap_or(0);
 
-    st.triage = findings(&dev, slots);
+    st.triage = findings(dev, slots);
     if !st.recipes_from_disk {
         st.recipes = recipe_files();
     }
@@ -288,11 +288,11 @@ pub fn refresh(st: &mut State, dev: &DeviceSpec) {
         st.plan_apply_target = None;
         match recipe_plan(st, dev) {
             Some(plan) => {
-                st.plan = plan.steps.iter().map(|s| step_row(s)).collect();
+                st.plan = plan.steps.iter().map(step_row).collect();
                 st.plan_backup = plan.backup_bytes;
                 st.plan_eta_secs = plan.eta_secs;
-                st.plan_risk = blocked_risk(&plan)
-                    .unwrap_or_else(|| risk(&dev, super_total, super_demand(st)));
+                st.plan_risk =
+                    blocked_risk(&plan).unwrap_or_else(|| risk(dev, super_total, super_demand(st)));
                 st.plan_from_recipe = st.recipes.get(st.recipe).map(|r| r.sig);
             }
             None => {
@@ -339,7 +339,10 @@ pub fn refresh(st: &mut State, dev: &DeviceSpec) {
         const RESERVE: u64 = 2 * 1024 * 1024 * 1024;
         let (risk, note) = if bytes + RESERVE > free {
             (
-                PlanRisk::NoDataSpace { free, size: bytes + RESERVE },
+                PlanRisk::NoDataSpace {
+                    free,
+                    size: bytes + RESERVE,
+                },
                 "放不下 · 还要留 2 GB",
             )
         } else if free - bytes < free / 20 {
@@ -363,11 +366,14 @@ pub fn refresh(st: &mut State, dev: &DeviceSpec) {
                 PlanRisk::Tight { .. } => Level::Warn,
                 _ => Level::Ok,
             },
-            note: Txt::new(note, match risk {
-                PlanRisk::NoDataSpace { .. } => "no room left in /data",
-                PlanRisk::Tight { .. } => "fills most of /data",
-                _ => "a new file · nothing to back up",
-            }),
+            note: Txt::new(
+                note,
+                match risk {
+                    PlanRisk::NoDataSpace { .. } => "no room left in /data",
+                    PlanRisk::Tight { .. } => "fills most of /data",
+                    _ => "a new file · nothing to back up",
+                },
+            ),
         }];
         st.plan_risk = risk;
         st.plan_backup = 0;
@@ -385,7 +391,7 @@ pub fn refresh(st: &mut State, dev: &DeviceSpec) {
     st.plan_risk = if selected_delta {
         PlanRisk::Delta
     } else {
-        risk(&dev, super_total, super_demand(st))
+        risk(dev, super_total, super_demand(st))
     };
     // only partitions we overwrite in place need their original blocks kept;
     // extracting a rootfs into /data is a fresh file, so it is not backed up
@@ -460,15 +466,30 @@ fn risk_from_plan(dev: &DeviceSpec, plan: &Plan) -> PlanRisk {
     if plan.delta {
         return PlanRisk::Delta;
     }
-    if plan.steps.iter().any(|s| s.risk == vela_host::plan::Risk::Missing) {
+    if plan
+        .steps
+        .iter()
+        .any(|s| s.risk == vela_host::plan::Risk::Missing)
+    {
         return PlanRisk::Missing;
     }
-    if let Some(step) = plan.steps.iter().find(|s| matches!(s.risk, vela_host::plan::Risk::NoSpace { .. })) {
+    if let Some(step) = plan
+        .steps
+        .iter()
+        .find(|s| matches!(s.risk, vela_host::plan::Risk::NoSpace { .. }))
+    {
         if let vela_host::plan::Risk::NoSpace { free } = step.risk {
-            return PlanRisk::NoSpace { free, size: step.bytes };
+            return PlanRisk::NoSpace {
+                free,
+                size: step.bytes,
+            };
         }
     }
-    if let Some(step) = plan.steps.iter().find(|s| matches!(s.risk, vela_host::plan::Risk::Tight { .. })) {
+    if let Some(step) = plan
+        .steps
+        .iter()
+        .find(|s| matches!(s.risk, vela_host::plan::Risk::Tight { .. }))
+    {
         if let vela_host::plan::Risk::Tight { free } = step.risk {
             return PlanRisk::Tight {
                 free,
@@ -529,7 +550,10 @@ fn blocked_risk(plan: &Plan) -> Option<PlanRisk> {
     for step in &plan.steps {
         match step.risk {
             vela_host::plan::Risk::NoSpace { free } => {
-                return Some(PlanRisk::NoSpace { free, size: step.bytes })
+                return Some(PlanRisk::NoSpace {
+                    free,
+                    size: step.bytes,
+                })
             }
             vela_host::plan::Risk::Missing => return Some(PlanRisk::Missing),
             _ => {}
@@ -540,7 +564,8 @@ fn blocked_risk(plan: &Plan) -> Option<PlanRisk> {
 
 /// One plan row the page can draw; `note` is bilingual here rather than in the
 /// screen, because only the host knows whether a step is backed up.
-fn step_row(step: &vela_host::plan::PlanStep) -> PlanStep {    let action = match step.action {
+fn step_row(step: &vela_host::plan::PlanStep) -> PlanStep {
+    let action = match step.action {
         Action::WriteImage => Txt::new("镜像写入", "write image"),
         Action::WriteSparse => Txt::new("展开 sparse", "expand sparse"),
         Action::ExtractRootfs => Txt::new("解压到 /data", "extract to /data"),
@@ -564,28 +589,360 @@ fn step_row(step: &vela_host::plan::PlanStep) -> PlanStep {    let action = matc
                 Level::Ok,
                 Txt::new("可回滚 · 已备份原块", "reversible · block backed up"),
             ),
-        vela_host::plan::Risk::Ok => (Level::Info, Txt::new("可写 · 未备份", "writable · not backed up")),
-        vela_host::plan::Risk::Tight { free } => (
-            Level::Warn,
-            Txt::owned(
-                format!("空间紧 · 剩 {}", human_size(free)),
-                format!("tight · {} left", human_size(free)),
+            vela_host::plan::Risk::Ok => (
+                Level::Info,
+                Txt::new("可写 · 未备份", "writable · not backed up"),
             ),
-        ),
-        vela_host::plan::Risk::NoSpace { free } => (
-            Level::Err,
-            Txt::owned(
-                format!("空间不足 · 只有 {}", human_size(free)),
-                format!("no space · only {} left", human_size(free)),
+            vela_host::plan::Risk::Tight { free } => (
+                Level::Warn,
+                Txt::owned(
+                    format!("空间紧 · 剩 {}", human_size(free)),
+                    format!("tight · {} left", human_size(free)),
+                ),
             ),
-        ),
-        vela_host::plan::Risk::Missing => (
-            Level::Err,
-            Txt::new("设备上没有这个分区", "no such partition on this device"),
-        ),
+            vela_host::plan::Risk::NoSpace { free } => (
+                Level::Err,
+                Txt::owned(
+                    format!("空间不足 · 只有 {}", human_size(free)),
+                    format!("no space · only {} left", human_size(free)),
+                ),
+            ),
+            vela_host::plan::Risk::Missing => (
+                Level::Err,
+                Txt::new("设备上没有这个分区", "no such partition on this device"),
+            ),
         },
     };
-    PlanStep { part: step.target.clone(), action, bytes: step.bytes, level, note }
+    PlanStep {
+        part: step.target.clone(),
+        action,
+        bytes: step.bytes,
+        level,
+        note,
+    }
+}
+
+/// Bytes the plan wants to put inside `super` (logical partitions all share it).
+fn super_demand(st: &State) -> u64 {
+    st.plan
+        .iter()
+        .filter(|p| p.part.starts_with("super"))
+        .map(|p| p.bytes)
+        .sum()
+}
+
+/// `_b` style suffix for the current active slot.
+fn slot_label(dev: &DeviceSpec) -> &'static str {
+    if dev.active_slot == 1 {
+        "b"
+    } else {
+        "a"
+    }
+}
+
+/// Turn host findings into bilingual copy. The rules decide *which* findings
+/// fire and with what severity; the numbers come from the same device spec, so
+/// the two languages always say the same thing.
+///
+/// The page has room for three cards, so problems come first and everything
+/// that passed collapses into one "the rest is fine" line.
+fn findings(dev: &DeviceSpec, slot: &str) -> Vec<TriageCheck> {
+    let t = triage::run(dev, None);
+    let super_total = dev.partition("super").map(|p| p.size).unwrap_or(0);
+
+    let mut problems: Vec<TriageCheck> = Vec::new();
+    let mut passed: Vec<&'static str> = Vec::new();
+
+    for f in t.findings.iter() {
+        match f.code {
+            "super_space" => problems.push(TriageCheck {
+                level: Level::Warn,
+                title: Txt::new("动态分区空间不足", "dynamic partition is nearly full"),
+                detail: Txt::owned(
+                    format!(
+                        "super 只剩 {}，下次整包更新会失败。",
+                        human_size(dev.super_free)
+                    ),
+                    format!(
+                        "super has {} left, the next full OTA will fail.",
+                        human_size(dev.super_free)
+                    ),
+                ),
+                evidence: Txt::same(format!(
+                    "super · 空闲 {} / {} · 预留 2%",
+                    human_size(dev.super_free),
+                    human_size(super_total)
+                )),
+            }),
+            "avb" => problems.push(TriageCheck {
+                level: Level::Warn,
+                title: Txt::new("AVB 校验已关闭", "vbmeta verification is off"),
+                detail: Txt::new(
+                    "为写入第三方补丁关闭了 AVB，OTA 前必须恢复。",
+                    "AVB was turned off to flash a third-party patch; restore it before an OTA.",
+                ),
+                evidence: Txt::same(format!(
+                    "vbmeta_{slot} · flags {} · disable-verity",
+                    dev.vbmeta_flags
+                        .map(|flags| format!("0x{flags:x}"))
+                        .unwrap_or_else(|| "?".to_string())
+                )),
+            }),
+            "bootcount" if f.level != triage::Level::Ok => problems.push(TriageCheck {
+                level: Level::Warn,
+                title: Txt::new("开机计数接近回退", "boot count is close to rollback"),
+                detail: Txt::owned(
+                    format!(
+                        "当前 slot {slot}，开机计数 {}/{}，再失败会回退到另一个槽位。",
+                        dev.boot_count, dev.max_boot_count
+                    ),
+                    format!(
+                        "On slot {slot}, boot count {}/{}, one more failure rolls back.",
+                        dev.boot_count, dev.max_boot_count
+                    ),
+                ),
+                evidence: Txt::same(format!(
+                    "misc · bootcount {} / max {} · slot_suffix _{slot}",
+                    dev.boot_count, dev.max_boot_count
+                )),
+            }),
+            "bootcount" => passed.push("bootcount"),
+            "slots" => passed.push("slots"),
+            "fbe" => passed.push("fbe"),
+            _ => {}
+        }
+    }
+
+    // three cards max: the page has no room for a fourth without scrolling
+    if problems.len() >= 3 {
+        problems.truncate(3);
+        return problems;
+    }
+    if !problems.is_empty() && !passed.is_empty() {
+        let names = passed.join(" · ");
+        problems.push(TriageCheck {
+            level: Level::Ok,
+            title: Txt::owned(
+                format!("其余 {} 项正常", passed.len()),
+                format!("{} other checks passed", passed.len()),
+            ),
+            detail: Txt::new(
+                "槽位、开机计数与加密都在预期状态，没有需要动手的地方。",
+                "Slots, boot count and encryption are all where they should be.",
+            ),
+            evidence: Txt::owned(format!("{names} · 只读"), format!("{names} · read only")),
+        });
+    } else if problems.is_empty() {
+        // nothing wrong: show what was checked instead of an empty page
+        problems.push(TriageCheck {
+            level: Level::Ok,
+            title: Txt::new("没有发现问题", "nothing looks wrong"),
+            detail: Txt::new(
+                "六项读数都在预期范围内，可以直接安装。",
+                "All six readings are in range; the install can proceed.",
+            ),
+            evidence: Txt::owned(
+                format!("{} · 只读", passed.join(" · ")),
+                format!("{} · read only", passed.join(" · ")),
+            ),
+        });
+    }
+    problems
+}
+
+/// Does what the plan puts into `super` still fit?
+///
+/// Step-level budgeting (two partitions sharing one budget) lives in
+/// `vela_host::plan`; here the plan already lists the steps, so we only need the
+/// verdict for the sum.
+fn risk(dev: &DeviceSpec, super_total: u64, demand: u64) -> PlanRisk {
+    let free = dev.super_free;
+    if demand > free {
+        return PlanRisk::NoSpace { free, size: demand };
+    }
+    let left = free - demand;
+    if left < super_total / 50 {
+        return PlanRisk::Tight {
+            free,
+            total: super_total,
+            size: demand,
+        };
+    }
+    PlanRisk::Ok { free }
+}
+
+/// What the write would take at the measured streaming rate.
+fn eta_secs(bytes: u64) -> u32 {
+    let rate = vela_host::plan::ASSUMED_BYTES_PER_SEC.max(1);
+    (bytes / rate).min(u32::MAX as u64) as u32
+}
+
+/// Facts for a package the UI only knows by name and size. Used when a real
+/// file is not on disk (the browser demo has no filesystem).
+pub fn facts_for(pkg: &Package) -> PackageFacts {
+    let lower = pkg.name.to_ascii_lowercase();
+    let format = if lower.ends_with(".zip") {
+        Format::Zip
+    } else if lower.ends_with(".tar.zst") {
+        Format::TarZst
+    } else if lower.ends_with(".img") {
+        Format::RawImage
+    } else if lower.ends_with(".bin") {
+        Format::Payload
+    } else {
+        Format::Unknown
+    };
+    PackageFacts {
+        name: pkg.name.to_string(),
+        size: pkg.size,
+        sha256: String::new(),
+        format,
+        is_delta: pkg.is_delta(),
+        partitions: Vec::new(),
+        expanded_bytes: pkg.size,
+        notes: Vec::new(),
+    }
+}
+
+/// The write plan as a markdown file the user can keep, diff or paste into a
+/// bug report. Same numbers the page shows — no second source of truth.
+pub fn plan_markdown(st: &State, lang: Lang) -> String {
+    let zh = matches!(lang, Lang::Zh);
+    let mut s = String::new();
+    s.push_str(if zh {
+        "# Vela · 写入预演\n\n"
+    } else {
+        "# Vela · write plan\n\n"
+    });
+
+    let slot = if st.slot == 0 { "a" } else { "b" };
+    s.push_str(&format!(
+        "- {}: {} ({})\n",
+        if zh { "设备" } else { "device" },
+        st.device,
+        st.codename
+    ));
+    s.push_str(&format!(
+        "- {}: slot {slot}\n",
+        if zh { "槽位" } else { "slot" }
+    ));
+    if st.plan_from_recipe.is_some() {
+        let file = st
+            .recipes
+            .get(st.recipe)
+            .map(|r| r.file.as_ref())
+            .unwrap_or("recipe");
+        let signed = match st.recipes.get(st.recipe).map(|r| r.sig) {
+            Some(SigState::Verified) => {
+                if zh {
+                    "签名已校验"
+                } else {
+                    "signature verified"
+                }
+            }
+            Some(SigState::Bad) => {
+                if zh {
+                    "签名不符"
+                } else {
+                    "signature does not match"
+                }
+            }
+            _ => {
+                if zh {
+                    "未签名"
+                } else {
+                    "unsigned"
+                }
+            }
+        };
+        s.push_str(&format!(
+            "- {}: {file} · {signed}\n",
+            if zh { "来源" } else { "source" }
+        ));
+    }
+    let total: u64 = st.plan.iter().map(|p| p.bytes).sum();
+    s.push_str(&format!(
+        "- {}: {}{}{}\n\n",
+        if zh { "写入量" } else { "writes" },
+        st.plan.len(),
+        if zh {
+            " 个分区 · "
+        } else {
+            " partitions · "
+        },
+        human_size(total)
+    ));
+
+    s.push_str(if zh { "## 步骤\n\n" } else { "## Steps\n\n" });
+    for (i, step) in st.plan.iter().enumerate() {
+        let note = step.note.get(lang);
+        s.push_str(&format!(
+            "{}. `{}` — {} · {} · {}\n",
+            i + 1,
+            step.part,
+            step.action.get(lang),
+            human_size(step.bytes),
+            note
+        ));
+    }
+
+    let risk = match st.plan_risk {
+        PlanRisk::Ok { free } => Txt::owned(
+            format!("空间足够 · super 仍空闲 {}", human_size(free)),
+            format!("enough room · {} free in super", human_size(free)),
+        ),
+        PlanRisk::Tight { free, .. } => Txt::owned(
+            format!("写入后接近上限 · 只剩 {}", human_size(free)),
+            format!("close to the limit · {} left", human_size(free)),
+        ),
+        PlanRisk::NoSpace { free, size } => Txt::owned(
+            format!(
+                "放不下 · 需要 {}，只有 {}",
+                human_size(size),
+                human_size(free)
+            ),
+            format!(
+                "does not fit · needs {}, {} available",
+                human_size(size),
+                human_size(free)
+            ),
+        ),
+        PlanRisk::NoDataSpace { free, size } => Txt::owned(
+            format!(
+                "放不下 · 需要 {}，/data 只有 {}",
+                human_size(size),
+                human_size(free)
+            ),
+            format!(
+                "does not fit · needs {}, /data has {}",
+                human_size(size),
+                human_size(free)
+            ),
+        ),
+        PlanRisk::Missing => Txt::new("设备上没有这个分区", "no such partition on this device"),
+        PlanRisk::Delta => Txt::new(
+            "增量包：这一版不写它，需要完整包",
+            "delta payload: not supported, use a full package",
+        ),
+    };
+    s.push_str(&format!(
+        "\n## {}\n\n- {}\n",
+        if zh { "风险" } else { "Risk" },
+        risk.get(lang)
+    ));
+    s.push_str(&format!(
+        "- {}: {}\n- {}: {}\n",
+        if zh { "原块备份" } else { "block backup" },
+        human_size(st.plan_backup),
+        if zh { "预计耗时" } else { "estimate" },
+        mmss(st.plan_eta_secs)
+    ));
+    s.push_str(if zh {
+        "\n> 由 vela 生成；预演没有写入任何字节。\n"
+    } else {
+        "\n> generated by vela; the dry run wrote nothing.\n"
+    });
+    s
 }
 
 #[cfg(test)]
@@ -602,10 +959,7 @@ mod tests {
         assert_eq!(st.soc.as_ref(), "SM8350");
         assert!(!st.avb);
         assert!(st.fbe);
-        assert_eq!(
-            st.storage_total,
-            dev.partition("userdata").unwrap().size
-        );
+        assert_eq!(st.storage_total, dev.partition("userdata").unwrap().size);
         assert!(st.storage_used > 0);
         assert_eq!(st.data_free, dev.data_free);
         assert_eq!(st.super_free, dev.super_free);
@@ -629,7 +983,8 @@ mod tests {
     fn runtime_overlays_live_values() {
         let mut st = State::mock();
         let rt = Runtime {
-            codename: Some("mars".into()),            slot: Some(1),
+            codename: Some("mars".into()),
+            slot: Some(1),
             battery: Some(91),
             temp_c: Some(38.4),
             charging: Some(false),
@@ -705,9 +1060,7 @@ mod tests {
     fn a_vabc_slot_b_logical_partition_is_blocked() {
         let mut st = State::mock();
         st.slot = 0;
-        let layout = vela_host::lp::parse_lpdump(include_str!(
-            "../../../fixtures/mars-lpdump.txt"
-        ));
+        let layout = vela_host::lp::parse_lpdump(include_str!("../../../fixtures/mars-lpdump.txt"));
         let facts = PackageFacts {
             name: "system.img".into(),
             size: 1024,
@@ -724,271 +1077,4 @@ mod tests {
         assert!(!st.plan_apply_allowed);
         assert!(st.plan_super_locked);
     }
-}
-
-/// Bytes the plan wants to put inside `super` (logical partitions all share it).
-fn super_demand(st: &State) -> u64 {
-    st.plan
-        .iter()
-        .filter(|p| p.part.starts_with("super"))
-        .map(|p| p.bytes)
-        .sum()
-}
-
-/// `_b` style suffix for the current active slot.
-fn slot_label(dev: &DeviceSpec) -> &'static str {
-    if dev.active_slot == 1 {
-        "b"
-    } else {
-        "a"
-    }
-}
-
-/// Turn host findings into bilingual copy. The rules decide *which* findings
-/// fire and with what severity; the numbers come from the same device spec, so
-/// the two languages always say the same thing.
-///
-/// The page has room for three cards, so problems come first and everything
-/// that passed collapses into one "the rest is fine" line.
-fn findings(dev: &DeviceSpec, slot: &str) -> Vec<TriageCheck> {
-    let t = triage::run(dev, None);
-    let super_total = dev.partition("super").map(|p| p.size).unwrap_or(0);
-
-    let mut problems: Vec<TriageCheck> = Vec::new();
-    let mut passed: Vec<&'static str> = Vec::new();
-
-    for f in t.findings.iter() {
-        match f.code {
-            "super_space" => problems.push(TriageCheck {
-                level: Level::Warn,
-                title: Txt::new("动态分区空间不足", "dynamic partition is nearly full"),
-                detail: Txt::owned(
-                    format!("super 只剩 {}，下次整包更新会失败。", human_size(dev.super_free)),
-                    format!("super has {} left, the next full OTA will fail.", human_size(dev.super_free)),
-                ),
-                evidence: Txt::same(format!(
-                    "super · 空闲 {} / {} · 预留 2%",
-                    human_size(dev.super_free),
-                    human_size(super_total)
-                )),
-            }),
-            "avb" => problems.push(TriageCheck {
-                level: Level::Warn,
-                title: Txt::new("AVB 校验已关闭", "vbmeta verification is off"),
-                detail: Txt::new(
-                    "为写入第三方补丁关闭了 AVB，OTA 前必须恢复。",
-                    "AVB was turned off to flash a third-party patch; restore it before an OTA.",
-                ),
-                evidence: Txt::same(format!(
-                    "vbmeta_{slot} · flags {} · disable-verity",
-                    dev.vbmeta_flags
-                        .map(|flags| format!("0x{flags:x}"))
-                        .unwrap_or_else(|| "?".to_string())
-                )),
-            }),
-            "bootcount" if f.level != triage::Level::Ok => problems.push(TriageCheck {
-                level: Level::Warn,
-                title: Txt::new("开机计数接近回退", "boot count is close to rollback"),
-                detail: Txt::owned(
-                    format!(
-                        "当前 slot {slot}，开机计数 {}/{}，再失败会回退到另一个槽位。",
-                        dev.boot_count, dev.max_boot_count
-                    ),
-                    format!(
-                        "On slot {slot}, boot count {}/{}, one more failure rolls back.",
-                        dev.boot_count, dev.max_boot_count
-                    ),
-                ),
-                evidence: Txt::same(format!(
-                    "misc · bootcount {} / max {} · slot_suffix _{slot}",
-                    dev.boot_count, dev.max_boot_count
-                )),
-            }),
-            "bootcount" => passed.push("bootcount"),
-            "slots" => passed.push("slots"),
-            "fbe" => passed.push("fbe"),
-            _ => {}
-        }
-    }
-
-    // three cards max: the page has no room for a fourth without scrolling
-    if problems.len() >= 3 {
-        problems.truncate(3);
-        return problems;
-    }
-    if !problems.is_empty() && !passed.is_empty() {
-        let names = passed.join(" · ");
-        problems.push(TriageCheck {
-            level: Level::Ok,
-            title: Txt::owned(
-                format!("其余 {} 项正常", passed.len()),
-                format!("{} other checks passed", passed.len()),
-            ),
-            detail: Txt::new(
-                "槽位、开机计数与加密都在预期状态，没有需要动手的地方。",
-                "Slots, boot count and encryption are all where they should be.",
-            ),
-            evidence: Txt::owned(format!("{names} · 只读"), format!("{names} · read only")),
-        });
-    } else if problems.is_empty() {
-        // nothing wrong: show what was checked instead of an empty page
-        problems.push(TriageCheck {
-            level: Level::Ok,
-            title: Txt::new("没有发现问题", "nothing looks wrong"),
-            detail: Txt::new(
-                "六项读数都在预期范围内，可以直接安装。",
-                "All six readings are in range; the install can proceed.",
-            ),
-            evidence: Txt::owned(format!("{} · 只读", passed.join(" · ")), format!("{} · read only", passed.join(" · "))),
-        });
-    }
-    problems
-}
-
-/// Does what the plan puts into `super` still fit?
-///
-/// Step-level budgeting (two partitions sharing one budget) lives in
-/// `vela_host::plan`; here the plan already lists the steps, so we only need the
-/// verdict for the sum.
-fn risk(dev: &DeviceSpec, super_total: u64, demand: u64) -> PlanRisk {
-    let free = dev.super_free;
-    if demand > free {
-        return PlanRisk::NoSpace { free, size: demand };
-    }
-    let left = free - demand;
-    if left < super_total / 50 {
-        return PlanRisk::Tight { free, total: super_total, size: demand };
-    }
-    PlanRisk::Ok { free }
-}
-
-/// What the write would take at the measured streaming rate.
-fn eta_secs(bytes: u64) -> u32 {
-    let rate = vela_host::plan::ASSUMED_BYTES_PER_SEC.max(1);
-    (bytes / rate).min(u32::MAX as u64) as u32
-}
-
-/// Facts for a package the UI only knows by name and size. Used when a real
-/// file is not on disk (the browser demo has no filesystem).
-pub fn facts_for(pkg: &Package) -> PackageFacts {
-    let lower = pkg.name.to_ascii_lowercase();
-    let format = if lower.ends_with(".zip") {
-        Format::Zip
-    } else if lower.ends_with(".tar.zst") {
-        Format::TarZst
-    } else if lower.ends_with(".img") {
-        Format::RawImage
-    } else if lower.ends_with(".bin") {
-        Format::Payload
-    } else {
-        Format::Unknown
-    };
-    PackageFacts {
-        name: pkg.name.to_string(),
-        size: pkg.size,
-        sha256: String::new(),
-        format,
-        is_delta: pkg.is_delta(),
-        partitions: Vec::new(),
-        expanded_bytes: pkg.size,
-        notes: Vec::new(),
-    }
-}
-
-/// The write plan as a markdown file the user can keep, diff or paste into a
-/// bug report. Same numbers the page shows — no second source of truth.
-pub fn plan_markdown(st: &State, lang: Lang) -> String {
-    let zh = matches!(lang, Lang::Zh);
-    let mut s = String::new();
-    s.push_str(if zh { "# Vela · 写入预演\n\n" } else { "# Vela · write plan\n\n" });
-
-    let slot = if st.slot == 0 { "a" } else { "b" };
-    s.push_str(&format!("- {}: {} ({})\n", if zh { "设备" } else { "device" }, st.device, st.codename));
-    s.push_str(&format!("- {}: slot {slot}\n", if zh { "槽位" } else { "slot" }));
-    if st.plan_from_recipe.is_some() {
-        let file = st
-            .recipes
-            .get(st.recipe)
-            .map(|r| r.file.as_ref())
-            .unwrap_or("recipe");
-        let signed = match st.recipes.get(st.recipe).map(|r| r.sig) {
-            Some(SigState::Verified) => {
-                if zh { "签名已校验" } else { "signature verified" }
-            }
-            Some(SigState::Bad) => {
-                if zh { "签名不符" } else { "signature does not match" }
-            }
-            _ => {
-                if zh { "未签名" } else { "unsigned" }
-            }
-        };
-        s.push_str(&format!("- {}: {file} · {signed}\n", if zh { "来源" } else { "source" }));
-    }
-    let total: u64 = st.plan.iter().map(|p| p.bytes).sum();
-    s.push_str(&format!(
-        "- {}: {}{}{}\n\n",
-        if zh { "写入量" } else { "writes" },
-        st.plan.len(),
-        if zh { " 个分区 · " } else { " partitions · " },
-        human_size(total)
-    ));
-
-    s.push_str(if zh { "## 步骤\n\n" } else { "## Steps\n\n" });
-    for (i, step) in st.plan.iter().enumerate() {
-        let note = step.note.get(lang);
-        s.push_str(&format!(
-            "{}. `{}` — {} · {} · {}\n",
-            i + 1,
-            step.part,
-            step.action.get(lang),
-            human_size(step.bytes),
-            note
-        ));
-    }
-
-    let risk = match st.plan_risk {
-        PlanRisk::Ok { free } => Txt::owned(
-            format!("空间足够 · super 仍空闲 {}", human_size(free)),
-            format!("enough room · {} free in super", human_size(free)),
-        ),
-        PlanRisk::Tight { free, .. } => Txt::owned(
-            format!("写入后接近上限 · 只剩 {}", human_size(free)),
-            format!("close to the limit · {} left", human_size(free)),
-        ),
-        PlanRisk::NoSpace { free, size } => Txt::owned(
-            format!("放不下 · 需要 {}，只有 {}", human_size(size), human_size(free)),
-            format!("does not fit · needs {}, {} available", human_size(size), human_size(free)),
-        ),
-        PlanRisk::NoDataSpace { free, size } => Txt::owned(
-            format!(
-                "放不下 · 需要 {}，/data 只有 {}",
-                human_size(size),
-                human_size(free)
-            ),
-            format!(
-                "does not fit · needs {}, /data has {}",
-                human_size(size),
-                human_size(free)
-            ),
-        ),
-        PlanRisk::Missing => Txt::new("设备上没有这个分区", "no such partition on this device"),
-        PlanRisk::Delta => Txt::new(
-            "增量包：这一版不写它，需要完整包",
-            "delta payload: not supported, use a full package",
-        ),
-    };
-    s.push_str(&format!("\n## {}\n\n- {}\n", if zh { "风险" } else { "Risk" }, risk.get(lang)));
-    s.push_str(&format!(
-        "- {}: {}\n- {}: {}\n",
-        if zh { "原块备份" } else { "block backup" },
-        human_size(st.plan_backup),
-        if zh { "预计耗时" } else { "estimate" },
-        mmss(st.plan_eta_secs)
-    ));
-    s.push_str(if zh {
-        "\n> 由 vela 生成；预演没有写入任何字节。\n"
-    } else {
-        "\n> generated by vela; the dry run wrote nothing.\n"
-    });
-    s
 }

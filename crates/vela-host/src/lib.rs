@@ -15,11 +15,22 @@
 //! Everything is deterministic and side-effect free: `vela-cli` is the only place
 //! that touches the filesystem, and it only ever reads.
 
+pub mod aes_gcm;
 pub mod apply;
+#[cfg(unix)]
+pub mod binder;
+pub mod data_mount;
 pub mod device;
+#[cfg(unix)]
+pub mod dm;
 pub mod fetch;
+pub mod hidl;
 pub mod http;
+pub mod keymaster;
+#[cfg(unix)]
+pub mod km41;
 pub mod lp;
+pub mod metadata;
 pub mod package;
 pub mod payload;
 pub mod plan;
@@ -28,6 +39,7 @@ pub mod proto;
 pub mod recipe;
 pub mod release;
 pub mod sha256;
+pub mod sha512;
 pub mod sig;
 pub mod term;
 pub mod triage;

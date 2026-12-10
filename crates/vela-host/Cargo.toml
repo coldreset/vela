@@ -7,3 +7,6 @@ license.workspace = true
 
 [dependencies]
 vela-io = { path = "../vela-io" }
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"

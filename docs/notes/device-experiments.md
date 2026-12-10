@@ -43,4 +43,7 @@ TWRP 这套环境是 permissive 所以能过；enforcing 下会拿不到网卡�
 
 **2026-12-10 晚补记**：换成一个认识 keymaster 4.1、支持 `wrappedkey_v0` 与 `dm-default-key` v2 的第三方向 recovery（不替换它的 UI，`fastboot boot` 临时起）之后，metadata 这一层是能解的——日志给出 `Successfully decrypted metadata encrypted data partition with new block device: /dev/block/dm-6`，`/data` 挂成 f2fs，`/data/system` 可读；输一次锁屏密码后 `/data/media/0` 文件名恢复正常。也就是说"recovery 解不开"只对官方 TWRP 3.7.0 / 原厂 Mi Recovery 成立。分层与判据见 [`../fbe-notes.md`](../fbe-notes.md)。
 
-要做的（把这条能力搬进 Vela 自己）：用 keymaster 把 `keymaster_key_blob` 转成临时 key → 解开 `encrypted_key` 得到真正的 master key → 用 `FS_IOC_ADD_ENCRYPTION_KEY` 下发给内核 → 再 `mount /data`；CE 层再用用户凭据经 gatekeeper/weaver 派生。
+这条能力已经搬进 Vela 自己了：`vela fbe-key map` 走 keymaster 的 begin/update/finish
+解出存储密钥、再用 exportKey 换材料、建 `dm-default-key` 映射，读到 f2fs 魔数后只读挂载。
+逐步的字节规则见 [`fbe-data-key.md`](fbe-data-key.md) 与 [`hidl-wire.md`](hidl-wire.md)。
+剩下的 CE 层（用户凭据经 gatekeeper/weaver 派生）与写回，另说。

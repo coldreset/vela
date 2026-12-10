@@ -30,7 +30,7 @@
 |---|---|---|
 | 界面（11 页，中英双语） | ✅ 完成 | 同一份 Rust 代码，能出 PNG、能跑浏览器、能在手机上算出像素 |
 | 交互状态机（焦点、页面、动作、模拟下载/写入） | ✅ 完成 | 键盘/鼠标/音量键共用一套 `Act` |
-| 宿主侧工具（识别包、预演计划、诊断、配方、下载、自更新） | ✅ 完成 | `vela` CLI；全仓 289 个测试全绿 |
+| 宿主侧工具（识别包、预演计划、诊断、配方、下载、自更新） | ✅ 完成 | `vela` CLI；全仓 290 个测试全绿 |
 | 写入器（备份 → 写 → 失败回滚） | ✅ 文件/块设备后端 + 落盘备份 | 真机 dtbo_b / boot_b 物理分区全部验证；mars 真实 extents 的多逻辑分区文件写入/回滚已验；整包 OTA 未验证 |
 | 屏幕输出（DRM/KMS） | ✅ stock + root 域实测 | 1440×3200、88 帧、7 个输入设备、正常交还；已做成 root 模块 |
 | 安装页真实扫描/预演 | ✅ 只读真机验证 | 扫 `/data/vela/in`、识别格式/大小/SHA、按真实设备出计划；执行按钮明确“只读预演 · 不写入” |
@@ -375,7 +375,7 @@ boot 能放下的东西只有原来以为的一半、切槽不是"改 2 个字�
 ### 常用命令
 
 ```powershell
-cargo test --workspace --locked   # 289 个测试
+cargo test --workspace --locked   # 290 个测试
 python tools/pixdiff.py                    # 手机 vs 主机渲染的像素差异
 ```
 
@@ -469,7 +469,7 @@ recovery、也不需要 `fastboot boot`；只有需要看"recovery 里真实的�
 - P2.28 fastboot boot 的真相：cmdline 标记 `vela.test=1` 生效，但 boot ramdisk 的 `prop.default` 标记和自定义 init 均未生效；metadata 无 vela-init 日志。结论：该机 `fastboot boot` 没有使用改过的 boot ramdisk；要测 Vela init 必须写 boot_b + set_active b（或改 vendor_boot）
 - P2.29 A 路线产品化：root 模块 `已移除的 root 模块包`（on-demand，不随开机运行）；`vela.sh` 停 SF+QTI composer、运行 vela-drm、trap 恢复；真机脚本测试 20s/119 帧并恢复服务；boot_b flash 循环已用 stock 备份恢复
 - P2.30 模块安装补齐：zip 增加 `META-INF/com/google/android/update-binary`（有完整 第三方 root 框架 时走 `install_module`，该框架的精简版 时自身解包）与 `updater-script`；该框架的 App 模块页确认 `Vela Recovery UI` 已启用并显示“操作”按钮（当时该机 该框架的完整版 缺 `util_functions.sh`，CLI 报 Incomplete；P2.41 补上后 CLI 已可用）
-- P2.31 通用设备画像 + vendor_boot 结论：`tools/probe-device.py` 只读读取属性、`/proc/cmdline`、by-name、`lpdump` 与 `df`，生成与 fixture 同格式的 TOML；mars 上生成的 `super_free=2122289152`、`system_a=794214400`、`boot_a=192M` 与手工 fixture 完全一致。只读拆开 `vendor_boot_b`：header v3，ramdisk 只有 `first_stage_ramdisk/fstab.*` 与 9 个早期 ko（clk/qcom_scm/cqhci/crypto），没有 init；`vela5` 的 `/init.stock` 是 第三方 init，不是原厂 init
+- P2.31 通用设备画像 + vendor_boot 结论：`tools/probe-device.py` 只读读取属性、`/proc/cmdline`、by-name、`lpdump` 与 `df`，生成与 fixture 同格式的 TOML；mars 上生成的 `super_free=2122290152`、`system_a=794214400`、`boot_a=192M` 与手工 fixture 完全一致。只读拆开 `vendor_boot_b`：header v3，ramdisk 只有 `first_stage_ramdisk/fstab.*` 与 9 个早期 ko（clk/qcom_scm/cqhci/crypto），没有 init；`vela5` 的 `/init.stock` 是 第三方 init，不是原厂 init
 - P2.32 画像进运行时：`App` 持有 `DeviceSpec`，`live::init/refresh/apply_runtime` 改成显式传设备；手机侧 `probe::device_spec()` 读 `getprop`、by-name、sysfs、`lpdump`、`statvfs`，`vela-drm --frame/--run` 用真实设备构造 App。真机验证：`vela-drm --device` 输出 `Xiaomi Mi 11 Pro · mars · SM8350`、2 槽、VABC、AVB off、FBE on、123 分区（6 逻辑）、super 2.0 GiB 空闲；`--frame` 渲染的首页也显示这些真值
 - P2.33 安装页真实扫描 + 只读预演 + 画像细节：`probe::scan_packages` 扫 `/data/vela/in`，`inspect_path_quick` 不整文件哈希；小文件算 SHA，大文件留到执行前；`App::load_packages` 用真实 facts 生成计划并置 `plan_preview_only`，计划页按钮固定“只读预演 · 不写入”，`Act::RunPlan` 双重拦截。真机用 4 KiB `boot_a.img` 验证：安装页显示 1 个包/SHA/目标 slot，计划页显示 `boot_a`、4 KiB、原块备份 4 KiB、ETA 00:01，按钮只读。画像补充：逻辑分区 fs（`system_a:erofs` 等 6 个）、`boot 0/5`、`vbmeta 0x3`；顺带修正 erofs magic 的第二个字节（0xE0 → 0xE1）
 - P2.34 DSU 擦除进 UI：`storage` 页与 `Act::DsuWipe` 二次确认；第一次只武装，第二次才排 `gsi_tool wipe`；离开页面或点启用/停用会取消确认。真机只渲染页面验证按钮（已停用状态显示“启用并重启 / 擦除 DSU”），**没有执行擦除**，现有 LineageOS 访客保留
@@ -672,7 +672,7 @@ ramdisk 里没有 `init` / `init.rc`、或已经有 `/vela` 时拒绝并说明�
 ## 15. 接手第一小时
 
 ```powershell
-cargo test --workspace --locked   # 应该 289 个全绿
+cargo test --workspace --locked   # 应该 290 个全绿
 ```
 
 然后按这个顺序读代码（约 1 小时）：
@@ -710,7 +710,7 @@ cargo test --workspace --locked   # 应该 289 个全绿
 | 想做什么 | 命令 / 位置 |
 |---|---|
 | 打包手机镜像 | `python tools/pack-recovery.py --base <recovery.img> --vela <vela-drm> --fonts <字体目录> --out <out.img>` |
-| 跑测试 | `cargo test --workspace --locked`（289 个） |
+| 跑测试 | `cargo test --workspace --locked`（290 个） |
 | 检查一个分区 | `vela-drm --fsck metadata`（只读）／`--fsck /dev/block/loop0 --fs ext4 --repair`（真写；挂载中直接拒） |
 | 导出诊断报告 | 诊断台的「导出报告」，或 `vela-drm --report [路径]`；落在 `logs_dir`（`/data/vela/logs` → `/metadata/vela/logs` → `/tmp/vela-logs`） |
 | 看命令 | `cargo run -q -p vela-cli --`（无参数即 usage） |

@@ -58,7 +58,7 @@
     { id: "storage", n: "07", zh: "DSU 访客", en: "storage", title: "DSU 访客 · DSU guest",
       note: "访客系统的状态；这里只读，不建分区。", body: "DSU 的 userdata 归 gsi_tool 管，Vela 只读状态。" },
     { id: "tools", n: "08", zh: "工具箱", en: "tools", title: "工具箱 · Toolbox",
-      note: "八个瓦片，每个点开是一个浮层。", body: "备份、文件、终端、ADB、FBE、分区修复、内核日志、USB。" },
+      note: "八个瓦片，每个点开是一个浮层。", body: "备份、文件、终端、USB 连接、FBE 解密、分区修复、内核日志、存储概览。" },
     { id: "triage", n: "09", zh: "诊断台", en: "triage", title: "诊断台 · Triage",
       note: "只给结论和证据，不猜、不写。", body: "每条结论下面都挂原始读数，能自己对一遍。" },
     { id: "timeline", n: "10", zh: "变更记录", en: "timeline", title: "变更记录 · Change ledger",
@@ -411,11 +411,11 @@
       ["backup", "备份与恢复", "镜像 + 校验", "upload", ""],
       ["files", "文件管理", "只读浏览", "folder", "cy"],
       ["terminal", "终端", "只读 shell", "terminal", "am"],
-      ["adbsvc", "ADB 服务", "启停 · 模式", "link", ""],
+      ["usb", "USB 连接", "ADB · 功能组合", "usb", "cy"],
       ["fbe", "FBE 解密", "加密诊断", "shield", "bl"],
       ["fsck", "分区修复", "先只读检查", "wrench", "am"],
       ["klog", "内核日志", "只读 dmesg", "chip", ""],
-      ["usb", "USB 模式", "切换并回读", "usb", "cy"],
+      ["storage", "存储概览", "容量 · 挂载点", "chip", ""],
     ];
     return `
     ${head("TOOLS · UTILITIES", "工具箱")}
@@ -530,7 +530,10 @@
       ${row("语言 / Language", "中文 / English", { icon: "lang", chev: true })}
       ${row("无线网络", "未读取", { icon: "wifi", chev: true })}
       ${row("时区", "上海", { icon: "clock", chev: true })}
-      ${row("重启设备", "立即重启", { icon: "restart", chev: true })}
+      <div class="row" data-act="sheet" data-arg="power" style="cursor:pointer">
+        ${ic("restart", "ic")}<span class="k">重启设备</span>
+        <span class="v">系统 · 引导器 · 关机</span>${ic("chev", "chev")}
+      </div>
     </div>
     ${subRow("设备信息", "READ ONLY")}
     <div class="card">
@@ -550,16 +553,18 @@
       ["浏览", "只读，不改权限"], ["路径", "/data/vela、/sdcard"], ["落盘", "需要 /data 可读"]] },
     terminal: { t: "终端", rows: [
       ["模式", "只读 shell"], ["白名单", "status / ls / dmesg / getprop"], ["提示符", "vela:~#"]] },
-    adbsvc: { t: "ADB 服务", rows: [
-      ["状态", "运行中"], ["模式", "adb,fastboot"], ["端口", "5555 · USB 优先"]] },
-    fbe: { t: "FBE 解密", rows: [
-      ["/data", "FBE 加密 · recovery 拿不到密钥"], ["能做", "诊断、只读浏览 vold 状态"], ["不能做", "解密并挂载 /data"]] },
+    fbe: { t: "FBE 解密", note: "密钥从 /metadata 的五个文件推出 appId，经 keymaster 三步拿到，再由 dm-default-key 建只读映射。", rows: [
+      ["已做", "解出密钥 → 映射 → 只读挂载"], ["材料", "68 字节 · 每次开机不同"], ["只在", "recovery 里跑，Android 运行时不碰"]] },
     fsck: { t: "分区修复", rows: [
       ["顺序", "先只读检查，再问要不要修"], ["可修", "ext4 / f2fs"], ["跳过", "已挂载的分区"]] },
     klog: { t: "内核日志", rows: [
       ["来源", "dmesg"], ["行数", "最近 2000 行"], ["导出", "/data/vela/kmsg.log"]] },
-    usb: { t: "USB 模式", rows: [
-      ["当前", "ADB"], ["切换", "MTP / UMS / 仅充电"], ["回读", "切换后重读 sysfs"]] },
+    usb: { t: "USB 连接", note: "只列这台手机支持的功能组合；切完立刻回读 sysfs 与 init.svc.adbd，没生效就直说。", rows: [
+      ["当前", "mtp,adb · adbd 运行中"], ["可选", "none / adb / mtp / mtp,adb"], ["回读", "sys.usb.state 与 init.svc.adbd"]] },
+    storage: { t: "存储概览", note: "127 个卷里只画得下 12 行，已挂载的排在前面。", rows: [
+      ["userdata", "222.1 GiB · 未挂载"], ["/metadata", "472 KiB / 16 MiB · ext4"], ["排序", "数据卷 → 逻辑卷 → 分区"]] },
+    power: { t: "电源", note: "重启一击即发，不做二次确认；只有写分区和 fsck -y 才要点两次。", rows: [
+      ["重启到系统", "Android"], ["重启到 bootloader", "fastboot"], ["重启到 recovery", "Vela"], ["关机", "整机断电"]] },
     reboot: { t: "重启设备", note: "重启不会写任何分区。下次启动按 boot 页里选的那个系统走。", rows: [
       ["当前", "官方系统 · slot a"], ["自定义", "重启后回到当前槽位"], ["取消", "点右上角 ×"]] },
     wifi: { t: "无线网络", note: "界面不自己联网：连上之后也只是把文件下到 /data。", rows: [

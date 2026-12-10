@@ -47,9 +47,10 @@
   <sub><b>诊断台</b>　只给结论和证据　　<b>工具箱</b>　八个入口，各是一个浮层　　<b>变更记录</b>　写过的都能回滚</sub>
 </p>
 
-11 页，360×800 dp，中英双语。上面的图是 2026-12-09 在小米 11 Pro（mars）上用
-`fastboot boot` 起 Vela 之后、由 `vela-drm --save-run-frame` 从帧缓冲里直接抓下来的原图
-（1440×3200，缩到 200px 宽）。不是网页模拟，也不是设计稿。
+11 页，360×800 dp，中英双语。上面的图是 2026-12-11 在小米 11 Pro（mars）上由
+`vela-drm --frame` 直接画进帧缓冲、再读回来存成 PNG 的原图（1440×3200，缩到 200px 宽）；
+数据是这台机器当时的真实读数（37 GiB / 222 GiB、super 剩 2.0 GiB、`vbmeta_a` flags 0x3）。
+不是网页模拟，也不是设计稿。
 
 [能点的互动预览 →](docs/index.html)　·　[随手抓的一页真机原图 →](assets/preview/home.png)
 
@@ -72,8 +73,8 @@ Vela 不做"一键刷机"式的黑箱。它先读，再问，最后才写：
 （原因见[字体与许可](#字体与许可)）。
 
 ```bash
-# 202 个测试，不接设备
-cargo test -q -p vela-core -p vela-ui -p vela-app -p vela-host
+# 281 个测试，不接设备
+cargo test -q --workspace
 
 # 手机二进制（静态链接 aarch64）
 cargo build --release -p vela-drm --target aarch64-unknown-linux-musl
@@ -127,11 +128,11 @@ fastboot boot vela-recovery.img
 ## 验证状态
 
 开发机是 **Xiaomi 11 Pro**（`mars`，2 槽，VABC，AVB 关，FBE 开）。
-2026-12-09 用 `fastboot boot` 启动打包镜像实测；2026-12-10 在同一台机器上打通 `/data` 解密（Android 侧实测，非 recovery）。
+2026-12-09 用 `fastboot boot` 启动打包镜像实测；2026-12-10 在同一台机器上打通 `/data` 解密（Android 侧实测，非 recovery）；2026-12-11 在 Android 里用 `vela-drm --frame` 把 11 页全部重画了一遍，README 上的图就是这批。
 
 | | 内容 |
 |---|---|
-| ✅ 已验（真机） | 界面能起来并操作；文件浏览、内核日志、分区只读检查、诊断台、变更记录空状态、时区、语言切换、USB 模式切换、只读终端（查看可执行，写入被拒绝）、存储概览（127 个卷，最近挂载的排在前面，`/metadata` 的已用容量读得出来）、电源面板与 USB 面板的渲染 |
+| ✅ 已验（真机） | 界面能起来并操作；文件浏览、内核日志、分区只读检查、诊断台、变更记录空状态、时区、语言切换、USB 模式切换、只读终端（查看可执行，写入被拒绝）、存储概览（127 个卷，最近挂载的排在前面，`/metadata` 的已用容量读得出来）、电源面板、USB 面板与存储概览面板的渲染 |
 | ✅ 已验（真机，/data 解密） | 从 `/metadata` 的五个文件走到 `/dev/block/mapper` 上一个可读 f2fs：推导 appId → keymaster `begin`/`update`/`finish` 拿到存储密钥 blob → `exportKey` 拿 68 字节内核材料 → `dm-default-key` 建映射 → 验偏移 1024 的 f2fs 魔数 → 只读挂载后列出真实目录。机制见 [`docs/notes/fbe-data-key.md`](docs/notes/fbe-data-key.md) |
 | ⏳ 本轮未复验 | 安装写入、备份与恢复、回滚、配方执行、下载队列——都要往 `/data` 落盘。解密已通，但"recovery 里把这块 f2fs 挂到 `/data`"还没在同一轮开机里走完（Android 运行时 `/data` 已挂载，测试时挂的是 `/mnt/vela-data`）。项目早期在真机上验过写入与恢复（`dtbo_b` 的 4 KiB 与整分区、`boot_b` 的 4 KiB 与 192 MiB），记录在 [`docs/HANDOVER.md`](docs/HANDOVER.md)；之后代码改动很大，本轮没有重新验证 |
 | 🚫 按设计拒绝 | super / 逻辑分区写入（VABC 设备的逻辑分区只以 COW 快照存在） |
@@ -168,7 +169,9 @@ docs/                交接文档、路线图、网页版界面预览
 欢迎 Issue 与 Pull Request。改完请先跑一遍：
 
 ```bash
-cargo test -q -p vela-core -p vela-ui -p vela-app -p vela-host
+cargo fmt --all -- --check
+cargo clippy --workspace --all-targets --target x86_64-unknown-linux-gnu --locked -- -D warnings
+cargo test --workspace --locked
 ```
 
 ## 字体与许可

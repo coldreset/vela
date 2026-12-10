@@ -30,7 +30,7 @@
 |---|---|---|
 | 界面（11 页，中英双语） | ✅ 完成 | 同一份 Rust 代码，能出 PNG、能跑浏览器、能在手机上算出像素 |
 | 交互状态机（焦点、页面、动作、模拟下载/写入） | ✅ 完成 | 键盘/鼠标/音量键共用一套 `Act` |
-| 宿主侧工具（识别包、预演计划、诊断、配方、下载、自更新） | ✅ 完成 | `vela` CLI；定向测试共 202 个全绿 |
+| 宿主侧工具（识别包、预演计划、诊断、配方、下载、自更新） | ✅ 完成 | `vela` CLI；定向测试共 281 个全绿 |
 | 写入器（备份 → 写 → 失败回滚） | ✅ 文件/块设备后端 + 落盘备份 | 真机 dtbo_b / boot_b 物理分区全部验证；mars 真实 extents 的多逻辑分区文件写入/回滚已验；整包 OTA 未验证 |
 | 屏幕输出（DRM/KMS） | ✅ stock + root 域实测 | 1440×3200、88 帧、7 个输入设备、正常交还；已做成 root 模块 |
 | 安装页真实扫描/预演 | ✅ 只读真机验证 | 扫 `/data/vela/in`、识别格式/大小/SHA、按真实设备出计划；执行按钮明确“只读预演 · 不写入” |
@@ -375,7 +375,7 @@ boot 能放下的东西只有原来以为的一半、切槽不是"改 2 个字�
 ### 常用命令
 
 ```powershell
-cargo test -q -p vela-core -p vela-ui -p vela-app -p vela-host   # 202 个测试
+cargo test --workspace --locked   # 281 个测试
 python tools/pixdiff.py                    # 手机 vs 主机渲染的像素差异
 ```
 
@@ -642,7 +642,7 @@ ramdisk 里没有 `init` / `init.rc`、或已经有 `/vela` 时拒绝并说明�
 ## 15. 接手第一小时
 
 ```powershell
-cargo test -q -p vela-core -p vela-ui -p vela-app -p vela-host   # 应该 202 个全绿
+cargo test --workspace --locked   # 应该 281 个全绿
 ```
 
 然后按这个顺序读代码（约 1 小时）：

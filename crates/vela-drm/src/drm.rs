@@ -1210,11 +1210,16 @@ pub fn run() {
         }
         app.apply_runtime(&probe::runtime());
         match value("--page").as_deref() {
+            Some("home") => app.goto("home"),
             Some("install") => app.goto("install"),
             Some("plan") => app.goto("plan"),
-            Some("triage") => app.goto("triage"),
+            Some("progress") => app.goto("progress"),
+            Some("transfer") => app.goto("transfer"),
+            Some("boot") => app.goto("boot"),
             Some("storage") => app.goto("storage"),
             Some("tools") => app.goto("tools"),
+            Some("triage") => app.goto("triage"),
+            Some("timeline") => app.goto("timeline"),
             Some("settings") => app.goto("settings"),
             _ => {}
         }

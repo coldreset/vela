@@ -488,17 +488,6 @@ fn acquire_handles(
         };
         let rc = unsafe { libc::ioctl(fd, BINDER_WRITE_READ as _, &mut rw as *mut WriteRead) };
         if tracing() {
-            eprintln!("binder: BC_ACQUIRE {handle} 鈫?{rc}");
-        }
-        let mut cmd = BC_ACQUIRE.to_le_bytes().to_vec();
-        cmd.extend_from_slice(&handle.to_le_bytes());
-        let mut rw = WriteRead {
-            write_size: cmd.len() as u64,
-            write_buffer: cmd.as_mut_ptr() as u64,
-            ..Default::default()
-        };
-        let rc = unsafe { libc::ioctl(fd, BINDER_WRITE_READ as _, &mut rw as *mut WriteRead) };
-        if tracing() {
             let errno = io::Error::last_os_error();
             eprintln!("binder: BC_ACQUIRE {handle} → {rc}（{errno}）");
         }

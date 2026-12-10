@@ -548,8 +548,14 @@ fn save_fb(ptr: *const u8, pitch: u32, width: u32, height: u32, out: &str) {
             }
         }
     }
-    let size = vela_ui::canvas::IntSize::from_wh(width, height).unwrap();
-    let pixmap = vela_ui::canvas::Pixmap::from_vec(back, size).unwrap();
+    let Some(size) = vela_ui::canvas::IntSize::from_wh(width, height) else {
+        eprintln!("vela: frame buffer says {width}x{height}, nothing to save");
+        return;
+    };
+    let Some(pixmap) = vela_ui::canvas::Pixmap::from_vec(back, size) else {
+        eprintln!("vela: frame buffer pixels do not fit {width}x{height}");
+        return;
+    };
     if let Err(e) = pixmap.save_png(Path::new(out)) {
         eprintln!("vela: save run frame {out}: {e}");
     }
@@ -1488,8 +1494,14 @@ pub fn run() {
                         }
                     }
                 }
-                let size = vela_ui::canvas::IntSize::from_wh(width, height).unwrap();
-                let pixmap = vela_ui::canvas::Pixmap::from_vec(back, size).unwrap();
+                let Some(size) = vela_ui::canvas::IntSize::from_wh(width, height) else {
+                    eprintln!("vela: frame buffer says {width}x{height}, nothing to save");
+                    std::process::exit(2);
+                };
+                let Some(pixmap) = vela_ui::canvas::Pixmap::from_vec(back, size) else {
+                    eprintln!("vela: frame buffer pixels do not fit {width}x{height}");
+                    std::process::exit(2);
+                };
                 if let Err(e) = pixmap.save_png(Path::new(&out)) {
                     eprintln!("vela: save {out}: {e}");
                     std::process::exit(2);

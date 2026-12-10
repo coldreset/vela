@@ -1765,8 +1765,14 @@ pub fn run() {
         }
         if let Some(export) = app.take_export() {
             match probe::save_report(&export.stem, &export.text) {
-                Ok((path, bytes)) => app.set_export_saved(path, bytes),
-                Err(why) => app.set_export_failed(why),
+                Ok((path, bytes)) => {
+                    kmsg(&format!("export: {path} ({bytes} bytes)"));
+                    app.set_export_saved(path, bytes)
+                }
+                Err(why) => {
+                    kmsg(&format!("export failed: {why}"));
+                    app.set_export_failed(why)
+                }
             }
         }
         if app.take_storage_scan() {

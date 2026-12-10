@@ -1640,8 +1640,18 @@ pub fn save_report(stem: &str, text: &str) -> Result<(String, u64), String> {
 
 /// `YYYYMMDD-HHMM` from whatever `date` the image ships, else epoch seconds.
 fn date_stamp() -> String {
+    // A recovery's `date` runs on UTC unless told otherwise, and a report named
+    // 2227 while the screen says 06:27 is the kind of detail that makes people
+    // doubt the rest of the numbers.
+    let tz = get_props()
+        .get("persist.sys.timezone")
+        .filter(|v| !v.is_empty())
+        .cloned();
     for program in ["/system/bin/date", "/sbin/date", "date"] {
         let mut command = std::process::Command::new(program);
+        if let Some(tz) = &tz {
+            command.env("TZ", tz);
+        }
         command.arg("+%Y%m%d-%H%M");
         if let Ok(out) = command.output() {
             if out.status.success() {

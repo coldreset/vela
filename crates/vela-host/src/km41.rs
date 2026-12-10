@@ -402,36 +402,6 @@ pub fn characteristics_with(
     Ok(out)
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_failed_begin_reports_the_code() {
-        let mut reply = vec![0u8; 32];
-        reply[4..8].copy_from_slice(&(-33i32).to_le_bytes());
-        reply[24..32].copy_from_slice(&7u64.to_le_bytes());
-        let (error, handle) = read_begin(&reply).expect("status 是 0");
-        assert_eq!(error, -33);
-        assert_eq!(handle, Some(7));
-    }
-
-    #[test]
-    fn a_status_that_is_not_zero_is_an_error() {
-        let mut reply = vec![0u8; 32];
-        reply[0..4].copy_from_slice(&(-2147483647i32).to_le_bytes());
-        match read_begin(&reply) {
-            Ok(_) => panic!("status 非 0 应当报错"),
-            Err(message) => assert!(message.contains("status")),
-        }
-    }
-
-    #[test]
-    fn a_short_reply_is_rejected() {
-        assert!(read_begin(&[0u8; 8]).is_err());
-    }
-}
-
 /// `generateKey(vec<KeyParameter>)`：造一把 AES-GCM、可加密可解密的临时密钥，
 /// 参数集里带 `APPLICATION_ID`，用来验证 `begin` 的参数集是否与 TA 的期望一致。
 pub fn generate_key(handle: u64, app_id: &[u8]) -> Result<(Vec<u8>, i32), String> {
@@ -750,4 +720,34 @@ pub fn root_frames(reply: &binder::Reply) -> Vec<usize> {
 pub fn root_vec(reply: &binder::Reply, index: usize) -> Option<(u64, usize)> {
     let at = *root_frames(reply).get(index)?;
     read_vec(reply, at)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_failed_begin_reports_the_code() {
+        let mut reply = vec![0u8; 32];
+        reply[4..8].copy_from_slice(&(-33i32).to_le_bytes());
+        reply[24..32].copy_from_slice(&7u64.to_le_bytes());
+        let (error, handle) = read_begin(&reply).expect("status 是 0");
+        assert_eq!(error, -33);
+        assert_eq!(handle, Some(7));
+    }
+
+    #[test]
+    fn a_status_that_is_not_zero_is_an_error() {
+        let mut reply = vec![0u8; 32];
+        reply[0..4].copy_from_slice(&(-2147483647i32).to_le_bytes());
+        match read_begin(&reply) {
+            Ok(_) => panic!("status 非 0 应当报错"),
+            Err(message) => assert!(message.contains("status")),
+        }
+    }
+
+    #[test]
+    fn a_short_reply_is_rejected() {
+        assert!(read_begin(&[0u8; 8]).is_err());
+    }
 }

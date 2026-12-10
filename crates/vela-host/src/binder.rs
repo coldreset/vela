@@ -20,7 +20,6 @@ use std::io;
 use std::os::unix::io::AsRawFd;
 
 const BINDER_WRITE_READ: libc::c_int = 0xC030_6201u32 as i32;
-const BC_TRANSACTION: u32 = 0x4040_6361; // _IOW('c', 0, struct binder_transaction_data)
 const BC_TRANSACTION_SG: u32 = 0x4048_6311;
 const BC_FREE_BUFFER: u32 = 0x4008_6303;
 /// `_IOW('c', 5, __u32)`：给句柄加一份强引用。注意不是 1（那是 `BC_INCREFS`）。
@@ -42,7 +41,6 @@ const BR_ERROR: u16 = 0x7200;
 const TF_ACCEPT_FDS: u32 = 0x10;
 
 const ADDRESS: u32 = u32::from_be_bytes([b'p', b't', b'*', 0x85]);
-const ADDRESS_BYTES: usize = 40;
 const FRAME_BYTES: usize = 16;
 const WORD: usize = 8;
 
@@ -146,7 +144,7 @@ impl Message {
         self.data
             .extend_from_slice(&((units.len() / 2) as u32).to_le_bytes());
         self.data.extend_from_slice(&units);
-        while self.data.len() % 4 != 0 {
+        while !self.data.len().is_multiple_of(4) {
             self.data.push(0);
         }
     }
@@ -156,7 +154,7 @@ impl Message {
         self.data
             .extend_from_slice(&(value.len() as u32).to_le_bytes());
         self.data.extend_from_slice(value.as_bytes());
-        while self.data.len() % 4 != 0 {
+        while !self.data.len().is_multiple_of(4) {
             self.data.push(0);
         }
     }
@@ -194,7 +192,7 @@ impl Message {
     /// by hand (see [`crate::keymaster`]).
     pub fn raw(&mut self, bytes: &[u8]) {
         self.data.extend_from_slice(bytes);
-        while self.data.len() % 4 != 0 {
+        while !self.data.len().is_multiple_of(4) {
             self.data.push(0);
         }
     }
@@ -203,7 +201,7 @@ impl Message {
         self.data
             .extend_from_slice(&(bytes.len() as u64).to_le_bytes());
         let mut raw = bytes.to_vec();
-        while raw.len() % WORD != 0 {
+        while !raw.len().is_multiple_of(WORD) {
             raw.push(0);
         }
         let at = self.keep(raw);

@@ -512,8 +512,11 @@ mod tests {
 
     #[test]
     fn the_kernel_chain_is_walked_by_next_offsets() {
-        let first = entry(32, [1, 0, 0], "linear");
-        let mut data = first.clone();
+        // next 是「到下一个条目的字节数」，所以先量出第一条的真实长度再回填。
+        let mut first = entry(0, [1, 0, 0], "linear");
+        let first_len = first.len() as u32;
+        first[0..4].copy_from_slice(&first_len.to_le_bytes());
+        let mut data = first;
         let second = entry(0, [1, 5, 0], "crypt");
         data.extend_from_slice(&second);
 

@@ -117,6 +117,9 @@ pub fn device_spec() -> DeviceSpec {
         fbe: crypto == Some("file"),
         super_free,
         data_free: data_space().map(|(_, free)| free).unwrap_or(0),
+        // The recovery UI reads partitions, it does not write them; the list is
+        // what `vela apply --real` consults, and an empty one here is honest.
+        never_write: Vec::new(),
         active_slot,
         boot_count: boot_count(&props, &cmdline),
         max_boot_count: props

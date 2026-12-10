@@ -28,6 +28,60 @@ pub trait BlockDevice {
     fn sync(&mut self) -> io::Result<()>;
 }
 
+/// Wraps a disk and fails once a write would cross `at`.
+///
+/// A real partition does not fail on purpose, so the rollback path has no
+/// rehearsal without this: `apply --fail-at` on `--real` swaps the device for
+/// this wrapper, the writer takes its error path, and the blocks it backed up
+/// before that write are what the rollback puts back.
+pub struct FaultyDisk<D> {
+    inner: D,
+    at: u64,
+    written: u64,
+    /// The failure is injected once. If it stayed armed, the rollback that
+    /// follows could not put the original blocks back either — which is the one
+    /// thing this wrapper exists to observe.
+    failed: bool,
+}
+
+impl<D> FaultyDisk<D> {
+    pub fn new(inner: D, at: u64) -> Self {
+        Self {
+            inner,
+            at,
+            written: 0,
+            failed: false,
+        }
+    }
+}
+
+impl<D: BlockDevice> BlockDevice for FaultyDisk<D> {
+    fn size(&self) -> u64 {
+        self.inner.size()
+    }
+
+    fn read_at(&mut self, offset: u64, buf: &mut [u8]) -> io::Result<()> {
+        self.inner.read_at(offset, buf)
+    }
+
+    fn write_at(&mut self, offset: u64, buf: &[u8]) -> io::Result<()> {
+        let end = self.written.saturating_add(buf.len() as u64);
+        if !self.failed && end > self.at {
+            self.failed = true;
+            return Err(io::Error::other(format!(
+                "injected failure after {} bytes (--fail-at {})",
+                self.written, self.at
+            )));
+        }
+        self.written = end;
+        self.inner.write_at(offset, buf)
+    }
+
+    fn sync(&mut self) -> io::Result<()> {
+        self.inner.sync()
+    }
+}
+
 /// A read-only view over a byte slice, so an in-memory payload goes through
 /// the same `BlockDevice` path as a file on disk.
 pub struct SliceDisk<'a> {
@@ -367,6 +421,25 @@ impl FrameSink for MemoryFrame {
         self.last.copy_from_slice(rgba);
         self.frames += 1;
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod faulty_tests {
+    use super::*;
+
+    #[test]
+    fn a_faulty_disk_fails_once_and_then_lets_the_rollback_through() {
+        let mut disk = FaultyDisk::new(MemoryDisk::new(4096, 0xAA), 2048);
+        disk.write_at(0, &[1u8; 2048]).expect("first block lands");
+        let err = disk.write_at(2048, &[2u8; 2048]).expect_err("injected");
+        assert!(err
+            .to_string()
+            .contains("injected failure after 2048 bytes"));
+        // the wrapper must not stay armed: the rollback writes through the same
+        // handle, and a second failure would make it look like rollback broke
+        disk.write_at(0, &[3u8; 2048])
+            .expect("rollback write lands");
     }
 }
 

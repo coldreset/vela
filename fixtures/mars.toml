@@ -30,7 +30,10 @@ fbe           = true           # ro.crypto.type = file
 vbmeta_flags  = 0x3            # AVB0 header, verification + hashtree disabled
 
 super_free    = 2122289152     # 1.98 GiB free, measured from lpdump extents
-data_free     = 207G           # df on userdata
+data_free     = 207G
+# `apply --real --yes` refuses these; --yes confirms a write, it does not
+# overrule this list. Mirrors `never_write` in profiles/mars.profile.
+never_write   = boot, vbmeta, vbmeta_system, persist, modem, super           # df on userdata
 
 active_slot   = 0              # ro.boot.slot_suffix = _a
 boot_count    = 0

@@ -41,6 +41,9 @@ pub struct DeviceSpec {
     pub super_free: u64,
     /// Bytes still free on userdata.
     pub data_free: u64,
+    /// Partitions this device must never be written, slot suffix stripped
+    /// (`boot` covers `boot_a` and `boot_b`). `apply --real` refuses them.
+    pub never_write: Vec<String>,
     /// Which slot the bootloader will try next.
     pub active_slot: u8,
     pub boot_count: u32,
@@ -138,6 +141,7 @@ impl DeviceSpec {
             vbmeta_flags: None,
             super_free: 0,
             data_free: 0,
+            never_write: Vec::new(),
             active_slot: 1,
             boot_count: 0,
             max_boot_count: 5,
@@ -192,6 +196,13 @@ impl DeviceSpec {
                     "vbmeta_flags" => dev.vbmeta_flags = Some(parse_hex(value, lineno)?),
                     "super_free" => dev.super_free = parse_size(value, lineno)?,
                     "data_free" => dev.data_free = parse_size(value, lineno)?,
+                    "never_write" => {
+                        dev.never_write = value
+                            .split(',')
+                            .map(|name| strip_slot(name.trim()).to_string())
+                            .filter(|name| !name.is_empty())
+                            .collect()
+                    }
                     "active_slot" => dev.active_slot = parse_num(value, lineno)? as u8,
                     "boot_count" => dev.boot_count = parse_num(value, lineno)? as u32,
                     "max_boot_count" => dev.max_boot_count = parse_num(value, lineno)? as u32,
@@ -323,6 +334,7 @@ pub fn demo_nezha() -> DeviceSpec {
         vbmeta_flags: Some(3),
         super_free: 41 * 1024 * 1024,
         data_free: 96 * 1024 * 1024 * 1024,
+        never_write: vec!["boot".into()],
         active_slot: 1,
         boot_count: 3,
         max_boot_count: 5,
@@ -411,6 +423,16 @@ pub fn demo_nezha() -> DeviceSpec {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_never_write_entry_covers_both_slots() {
+        let text = "codename = mars\nnever_write = boot, vbmeta_a ,super\n";
+        let dev = DeviceSpec::parse(text).expect("parses");
+        assert_eq!(dev.never_write, vec!["boot", "vbmeta", "super"]);
+        // what `apply --real` compares: the step names come with a slot suffix
+        assert_eq!(super::strip_slot("boot_b"), "boot");
+        assert_eq!(super::strip_slot("vbmeta"), "vbmeta");
+    }
+
     use super::*;
 
     const FIXTURE: &str = r#"

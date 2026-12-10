@@ -52,7 +52,8 @@ OPTIONS:
       --manifest <f>    release manifest for `update` (default: fixtures/vela-release.toml)
       --current <ver>   running version for `update` (default: the crate version)
       --dry-run         plan the fetch/release check without writing anything
-      --fail-at <byte>  `apply`: make the second step fail there, to see the rollback
+      --fail-at <byte>  `apply`: inject a write failure there, to see the rollback
+                    (works on `--real` too: the device is wrapped, not replaced)
       --chunk <bytes>   `apply`: bytes per write (default 1 MiB)
       --disk-dir <dir>  `apply`: write to <dir>/<partition>.img instead of memory
       --real            `apply`: open /dev/block/by-name/<partition> (needs --yes)
@@ -446,10 +447,27 @@ fn cmd_apply(
     if real && !yes {
         return Err("--real writes block devices; add --yes to confirm".to_string());
     }
-    let file_mode = disk_dir.is_some() || real;
-    if file_mode && fail_at.is_some() {
-        return Err("--fail-at is only available on the memory disks".to_string());
+    if real {
+        // The descriptor's `never_write` list is the difference between a tool
+        // that can be handed a phone and one that cannot: `--yes` confirms a
+        // write, it does not overrule this list.
+        let refused: Vec<&str> = plan
+            .steps
+            .iter()
+            .filter(|step| {
+                let base = vela_host::device::strip_slot(&step.part);
+                dev.never_write.iter().any(|name| name == base)
+            })
+            .map(|step| step.part.as_str())
+            .collect();
+        if !refused.is_empty() {
+            return Err(format!(
+                "{} 在 never_write 里，拒绝写入（--yes 不覆盖这条）",
+                refused.join("、")
+            ));
+        }
     }
+    let file_mode = disk_dir.is_some() || real;
     if file_mode && plan.blocking() {
         return Err("plan is blocked; refusing before opening a device".to_string());
     }
@@ -539,7 +557,12 @@ fn cmd_apply(
             };
             let disk =
                 vela_io::FileDisk::open(&path).map_err(|e| format!("{}: {e}", path.display()))?;
-            map.insert(&name, disk);
+            // On a real partition nothing fails by itself, so `--fail-at` wraps
+            // the device and the writer's own rollback path runs on real blocks.
+            match fail_at {
+                Some(at) => map.insert(&name, vela_io::FaultyDisk::new(disk, at)),
+                None => map.insert(&name, disk),
+            }
         }
         match pkg.as_mut() {
             Some(p) if parts_with_data == plan.steps.len() => {

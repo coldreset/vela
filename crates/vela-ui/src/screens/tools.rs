@@ -1554,8 +1554,17 @@ fn backup(c: &mut Canvas, st: &State, lang: Lang) {
     let mut y = out_top + 34.0;
     let out_bottom = bk_pager_y() - 10.0;
     if let Some(error) = st.backup_error.as_deref() {
-        let line = c.ellipsize(error, w - 32.0, 9.0, Weight::Mono, 0.0);
-        c.text(&line, x + 16.0, y + 9.0, 9.0, Weight::Mono, AMBER, 0.0);
+        // The reason is the point of this panel: wrap it instead of cutting it.
+        let line_h = 13.0;
+        let max_lines = ((out_bottom - y) / line_h).max(1.0) as usize;
+        for line in c
+            .wrap(error, w - 32.0, 9.0, Weight::Mono, 0.0)
+            .into_iter()
+            .take(max_lines)
+        {
+            c.text(&line, x + 16.0, y + 9.0, 9.0, Weight::Mono, AMBER, 0.0);
+            y += line_h;
+        }
     } else {
         let line_h = 13.0;
         let max_lines = ((out_bottom - y) / line_h).max(0.0) as usize;

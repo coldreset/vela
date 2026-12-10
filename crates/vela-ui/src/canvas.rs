@@ -343,6 +343,44 @@ impl Canvas {
     // text
     // ------------------------------------------------------------------
 
+    /// Break `text` into lines that each fit `max_w` dp.
+    ///
+    /// A failure on a page has to be readable in full: the reason a write was
+    /// refused is the most useful thing on the screen, and shortening it to
+    /// `create /data/vela/backup/….part: Read-only…` hides exactly the part a
+    /// person needs. Wrapping keeps every byte.
+    pub fn wrap(
+        &self,
+        text: &str,
+        max_w: f32,
+        size: f32,
+        weight: Weight,
+        tracking: f32,
+    ) -> Vec<String> {
+        let mut out: Vec<String> = Vec::new();
+        let mut line = String::new();
+        for ch in text.chars() {
+            let mut trial = line.clone();
+            trial.push(ch);
+            if self.text_width(&trial, size, weight, tracking) > max_w && !line.is_empty() {
+                out.push(std::mem::take(&mut line));
+                if ch == ' ' {
+                    continue;
+                }
+                line.push(ch);
+            } else {
+                line = trial;
+            }
+        }
+        if !line.is_empty() {
+            out.push(line);
+        }
+        if out.is_empty() {
+            out.push(String::new());
+        }
+        out
+    }
+
     /// Shorten `text` with an ellipsis so it fits `max_w` dp.
     pub fn ellipsize(
         &self,

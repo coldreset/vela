@@ -2027,6 +2027,12 @@ fn dump(part: &str, device: &str) -> Result<Vec<String>, String> {
         ));
     }
 
+    // The decrypted view is mounted read-only; a backup is the one thing on
+    // these pages that writes, so switch the mount over first and fail with the
+    // reason if that does not take. A first attempt on this phone died on
+    // `create /data/vela/backup/….part: Read-only file system`.
+    vela_host::fbe::remount_writable("/data")
+        .map_err(|why| format!("backup needs /data writable: {why}"))?;
     fs::create_dir_all(BACKUP_DIR).map_err(|e| format!("create {BACKUP_DIR}: {e}"))?;
     let out_path = Path::new(BACKUP_DIR).join(format!("{part}.img"));
     let tmp = out_path.with_extension("img.part");

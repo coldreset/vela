@@ -251,9 +251,18 @@ def patch_ramdisk(
     ]
 
     # 3.5 the version properties the keymaster TA binds keys to
-    if android_version is not None:
+    if android_version is None:
+        changes.append(
+            "prop.default: NOT patched, keymaster will answer -62 "
+            "(pass --android-version; the default is on since this bit us)"
+        )
+    else:
         out, prop_changes = patch_version_props(out, *android_version)
         changes.extend(prop_changes)
+        if not prop_changes:
+            changes.append(
+                "prop.default: nothing to patch, the keymaster key may come back -62"
+            )
 
     # 4. the stock recovery program must not fight for the panel
     if keep_recovery:
@@ -666,10 +675,11 @@ def main() -> int:
     )
     ap.add_argument(
         "--android-version",
-        default="",
+        default="13:2023-12-01",
         metavar="RELEASE:PATCH",
-        help="Android's own ro.build.version.release and security_patch, e.g. 13:2023-12-01; "
-        "the keymaster TA binds the storage key to these and recovery builds carry their own",
+        help="Android's own ro.build.version.release and security_patch, e.g. 13:2023-12-01 "
+        "(default); the keymaster TA binds the storage key to these, recovery builds carry "
+        "their own numbers and the key then comes back -62 — measured",
     )
     ap.add_argument("--selftest", action="store_true", help="pack synthetic images")
     args = ap.parse_args()

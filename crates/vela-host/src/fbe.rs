@@ -437,6 +437,36 @@ mod phone {
         }
         dm::remove(MAPPED).map_err(|why| why.zh())
     }
+
+    /// Make the mounted view writable for the pages that have to write.
+    ///
+    /// The view comes up read-only on purpose: reading is what a recovery does
+    /// by default. A backup writes into the same filesystem, and f2fs refuses
+    /// with `EROFS` until the mount is switched over — measured, the first
+    /// backup attempt on this phone died on
+    /// `create /data/vela/backup/….part: Read-only file system`.
+    ///
+    /// The switch is a real write: f2fs rolls the journal forward the moment it
+    /// becomes writable, which is what a normal boot does anyway. It happens
+    /// only after the user asked for something that writes.
+    pub fn remount_writable(target: &str) -> Result<(), String> {
+        let probe = Path::new(target).join("vela").join(".rw-probe");
+        if let Some(dir) = probe.parent() {
+            if std::fs::create_dir_all(dir).is_ok() && std::fs::write(&probe, b"ok").is_ok() {
+                let _ = std::fs::remove_file(&probe);
+                return Ok(());
+            }
+        }
+        let status = std::process::Command::new("mount")
+            .args(["-o", "remount,rw", target])
+            .status()
+            .map_err(|why| format!("mount -o remount,rw {target}: {why}"))?;
+        std::fs::write(&probe, b"ok").map_err(|why| {
+            format!("mount -o remount,rw {target} exited {status}, still read-only: {why}")
+        })?;
+        let _ = std::fs::remove_file(&probe);
+        Ok(())
+    }
 }
 
 #[cfg(not(unix))]
@@ -452,9 +482,14 @@ mod phone {
     pub fn unmount() -> Result<(), String> {
         Err(Failure::NotAPhone.zh())
     }
+
+    /// A host has no mounted view to switch over.
+    pub fn remount_writable(_target: &str) -> Result<(), String> {
+        Err(Failure::NotAPhone.zh())
+    }
 }
 
-pub use phone::{open_data, unmount};
+pub use phone::{open_data, remount_writable, unmount};
 
 #[cfg(test)]
 mod tests {

@@ -141,7 +141,8 @@ fastboot boot vela-recovery.img
 | ✅ 已验（真机，/data 解密） | 从 `/metadata` 的五个文件走到 `/dev/block/mapper` 上一个可读 f2fs：推导 appId → keymaster `begin`/`update`/`finish` 拿到存储密钥 blob → `exportKey` 拿 68 字节内核材料 → `dm-default-key` 建映射 → 验偏移 1024 的 f2fs 魔数 → 只读挂载后列出真实目录。机制见 [`docs/notes/fbe-data-key.md`](docs/notes/fbe-data-key.md) |
 | ✅ 已验（真机，recovery 里挂 `/data`） | 打包进 TWRP 的 ramdisk、由原厂 `init` 拉起之后，`/proc/mounts` 里 `/dev/block/mapper/vela_data` 挂到 `/data`，f2fs 只读、`norecovery`；系统状态页显示 222 GiB 里已用 37 GiB，FBE 面板写「已解密，只读挂载」。要点是 ramdisk 的版本属性要填对（见上文 `--android-version`），并且 `stop recovery` 必须晚于触摸节点出现——抢在开机 2 秒时接管面板会让触摸、电量、keymaster 一起失败，见 [`docs/notes/fbe-data-key.md`](docs/notes/fbe-data-key.md) 第 6.7 节 |
 | ✅ 已验（真机，写入链） | 2026-12-11 在 `dtbo_b` 上跑了六项，每步都用 md5 对照：`disk-test --yes`（尾 4 KiB 写后还原）、`disk-test --yes --full`（整 25,165,824 B 写后还原，sha256 对得上）、`apply --real --yes`（4 KiB 真写，原块进 `/data/vela/backup/00-dtbo.bak`）、`apply --chunk 2048 --fail-at 2048`（第二块注入失败 → `rolled back`，盘上字节与写之前一致）、`restore --from 00-dtbo.bak`、`apply` 到 `never_write` 里的 `boot_b`（被拒，exit 2） |
-| ⏳ 本轮未复验 | 备份与恢复的界面流程、配方执行、下载队列——写入原语（写、备份、回滚、还原、拒写闸门）已经验过，但走界面把整条流程串起来还没跑。项目早期在真机上验过 `boot_b` 的 4 KiB 与 192 MiB，记录在 [`docs/HANDOVER.md`](docs/HANDOVER.md) |
+| ✅ 已验（真机，界面备份 → 恢复的完整回路） | 2026-12-11 在 `dtbo_b` 上从工具箱走完：备份页 > 开始备份 > 落成 `dtbo_b.img`（25,165,824 B）与 `dtbo_b.sha256`；恢复页认它是「可恢复」> 二次确认 > 写回分区。对账：`dtbo_b.img` 的 sha256 与分区 sha256 都是 `97ebd40c…`，分区 md5 仍是 `c06ba874…`（写回的是同一份字节），`/data/vela/ledger.log` 记下 `restore backup dtbo_b`。这一步还定下两件事：备份前要把只读挂着的 `/data` 切成可写（`mount -o remount,rw /data`），报错要整段换行显示而不是截断 |
+| ⏳ 本轮未复验 | 配方执行、下载队列——写入原语（写、备份、回滚、还原、拒写闸门）与界面备份/恢复都已验过，但配方从一个文件跑到分区的整条路还没跑。项目早期在真机上验过 `boot_b` 的 4 KiB 与 192 MiB，记录在 [`docs/HANDOVER.md`](docs/HANDOVER.md) |
 | 🚫 按设计拒绝 | super / 逻辑分区写入（VABC 设备的逻辑分区只以 COW 快照存在） |
 | ⚠️ 依赖环境 | Wi-Fi 需要 recovery 里有无线网卡驱动、`wpa_supplicant`、`wpa_cli` 与 DHCP 客户端；没有时无线网络页会列明缺什么并拒绝扫描。`/data` 解密需要这台机器的 keymaster 服务在跑、`/metadata` 可读 |
 

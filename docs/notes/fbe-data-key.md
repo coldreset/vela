@@ -149,6 +149,29 @@ TWRP 这类 recovery ramdisk 里带着自己的 `prop.default`，`ro.build.versi
 - 产品镜像不再传 `--touch-debug`，所以点屏幕不会弹坐标。
 
 
+## 6.8 备份要往 `/data` 写：只读挂载是为了读，不是为了写
+
+映射挂上来时带 `ro,norecovery`。这是恢复环境该有的默认（读是常态），但**备份是这个界面上唯一会写 `/data` 的动作**，
+于是第一次在真机上点「开始备份」就撞在文件系统上：
+
+```
+create /data/vela/backup/dtbo_b.img.part: Read-only file system
+```
+
+做法是把切换权交给"用户确实要写"这一步，而不是开机就挂可写：
+
+- `crates/vela-host/src/fbe.rs` 的 `remount_writable(target)`：先用 `/data/vela/.rw-probe` 试写一次，
+  写得进就什么都不做；写不进才 `mount -o remount,rw /data`，再试一次，失败就把 `mount` 的退出码与 errno 一起交出来。
+- `crates/vela-drm/src/probe.rs` 的 `spawn_backup()` 在创建目录之前调它，失败信息直接进面板。
+- 代价说清楚：f2fs 一旦变成可写，会当场前滚自己的日志——正常开机做的是同一件事，这里只是把它推迟到用户点备份的那一刻。
+
+真机结果（2026-12-11，`dtbo_b`）：备份落成 `dtbo_b.img` 25,165,824 B + `dtbo_b.sha256`；恢复页认它是「可恢复」，
+二次确认后写回；对账 `dtbo_b.img` 的 sha256 与分区 sha256 都是 `97ebd40c…`，分区 md5 仍是 `c06ba874…`，
+`/data/vela/ledger.log` 记下 `restore backup dtbo_b`。
+
+顺带一个显示问题：失败原因原本被 `ellipsize` 截成 `create /data/vela/backup/….part: Read-only…`，
+恰好把最有用的后半句吃掉。现在 `crates/vela-ui/src/canvas.rs` 有 `wrap()`，备份面板按宽度整段换行显示。
+
 ## 7. 代码在哪
 
 | 位置 | 干什么 |

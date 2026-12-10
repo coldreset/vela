@@ -3,10 +3,6 @@ name: CI
 on:
   push:
     branches: [main]
-    paths-ignore:
-      - "**.md"
-      - "assets/brand/**"
-      - "assets/preview/**"
   pull_request:
   workflow_dispatch:
 

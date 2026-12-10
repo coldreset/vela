@@ -617,6 +617,12 @@ fn eviocgabs(axis: u16) -> libc::Ioctl {
     ((2u64 << 30) | (24u64 << 16) | ((b'E' as u64) << 8) | (0x40 + axis as u64)) as libc::Ioctl
 }
 
+fn eviocgname(len: usize) -> libc::Ioctl {
+    // _IOC(_IOC_READ, 'E', 0x06, len): the device name, which is the only way
+    // to tell a touchscreen from a power button in a log
+    ((2u64 << 30) | ((len as u64) << 16) | ((b'E' as u64) << 8) | 0x06) as libc::Ioctl
+}
+
 const UI_SET_EVBIT: libc::Ioctl = 0x40045564u32 as libc::Ioctl; // _IOW('U', 100, int)
 const UI_SET_KEYBIT: libc::Ioctl = 0x40045565u32 as libc::Ioctl; // _IOW('U', 101, int)
 const UI_SET_ABSBIT: libc::Ioctl = 0x40045567u32 as libc::Ioctl; // _IOW('U', 103, int)
@@ -799,66 +805,129 @@ enum InputEvent {
     Tap(f32, f32),
 }
 
+/// The kernel's name for an input device, or an empty string.
+fn device_name(fd: RawFd) -> String {
+    let mut buf = [0u8; 64];
+    let rc = unsafe { libc::ioctl(fd, eviocgname(buf.len()), buf.as_mut_ptr()) };
+    if rc < 0 {
+        return String::new();
+    }
+    let end = buf.iter().position(|b| *b == 0).unwrap_or(buf.len());
+    String::from_utf8_lossy(&buf[..end]).into_owned()
+}
+
+struct InputDev {
+    file: File,
+    path: String,
+    touch: TouchState,
+}
+
+impl InputDev {
+    fn fd(&self) -> RawFd {
+        self.file.as_raw_fd()
+    }
+}
+
 struct Keys {
-    fds: Vec<(RawFd, File, TouchState)>,
+    devs: Vec<InputDev>,
+    /// Re-scans done so far; a node that never shows up is not worth asking for
+    /// on every frame until the end of the session.
+    scans: u8,
 }
 
 impl Keys {
     fn open(debug: bool) -> Self {
-        let mut fds = Vec::new();
+        let mut keys = Keys {
+            devs: Vec::new(),
+            scans: 0,
+        };
+        keys.scan(debug);
+        keys
+    }
+
+    fn scan(&mut self, debug: bool) {
         for i in 0..32 {
             let path = format!("/dev/input/event{i}");
-            if let Ok(file) = OpenOptions::new().read(true).open(&path) {
-                // keep the File alive so the fd stays valid
-                let fd = file.as_raw_fd();
-                let touch = TouchState::for_fd(fd);
-                if debug {
-                    eprintln!(
-                        "vela: input {path} touch={} x={:?} y={:?}",
-                        touch.enabled, touch.x, touch.y
-                    );
-                }
-                fds.push((fd, file, touch));
+            // one fd per node: opening a path twice costs a second fd and the
+            // second copy never dedupes, so the list only ever grows
+            if self.devs.iter().any(|held| held.path == path) {
+                continue;
             }
+            let Ok(file) = OpenOptions::new().read(true).open(&path) else {
+                continue;
+            };
+            let touch = TouchState::for_fd(file.as_raw_fd());
+            kmsg(&format!(
+                "input: opened {path} name={:?} touch={}",
+                device_name(file.as_raw_fd()),
+                touch.enabled
+            ));
+            if debug {
+                eprintln!(
+                    "vela: input {path} name={:?} touch={} x={:?} y={:?}",
+                    device_name(file.as_raw_fd()),
+                    touch.enabled,
+                    touch.x,
+                    touch.y
+                );
+            }
+            self.devs.push(InputDev { file, path, touch });
         }
-        Keys { fds }
     }
 
     /// How many of the opened devices reported a touch axis.
     fn touches(&self) -> usize {
-        self.fds.iter().filter(|(_, _, t)| t.enabled).count()
+        self.devs.iter().filter(|dev| dev.touch.enabled).count()
     }
 
-    /// Try again for nodes that were not there when the service started.
-    ///
     /// Started from `init` Vela comes up before ueventd has finished creating
     /// `/dev/input/event*` on some builds, and a scanner that only looks once
-    /// then stays blind for the whole session. Re-scanning while the list is
-    /// short costs one `open` per missing node per second.
+    /// then stays blind for the whole session. A node that opened but reported
+    /// no axis is retried too: a driver can finish probing after the open.
     fn rescan(&mut self, debug: bool) {
-        let before = self.fds.len();
-        let fresh = Keys::open(debug);
-        for (fd, file, touch) in fresh.fds {
-            if self.fds.iter().any(|(held, _, _)| *held == fd) {
+        if self.scans >= 60 {
+            return;
+        }
+        self.scans += 1;
+        for i in 0..self.devs.len() {
+            if self.devs[i].touch.enabled {
                 continue;
             }
-            self.fds.push((fd, file, touch));
+            let path = self.devs[i].path.clone();
+            let Ok(file) = OpenOptions::new().read(true).open(&path) else {
+                continue;
+            };
+            let touch = TouchState::for_fd(file.as_raw_fd());
+            if !touch.enabled {
+                continue;
+            }
+            if debug {
+                eprintln!("vela: input {path} became a touch device");
+            }
+            self.devs[i] = InputDev { file, path, touch };
         }
-        if debug && self.fds.len() != before {
-            eprintln!("vela: input rescan {} -> {}", before, self.fds.len());
+        let before = self.devs.len();
+        self.scan(debug);
+        if debug && self.devs.len() != before {
+            eprintln!(
+                "vela: input rescan {} -> {} device(s), {} touch",
+                before,
+                self.devs.len(),
+                self.touches()
+            );
         }
     }
 
     fn poll(&mut self, timeout: Duration) -> Vec<InputEvent> {
-        if self.fds.is_empty() {
+        if self.devs.is_empty() {
             std::thread::sleep(timeout);
             return Vec::new();
         }
         let mut pollfds: Vec<libc::pollfd> = self
-            .fds
+            .devs
             .iter()
-            .map(|(fd, _, _)| libc::pollfd {
-                fd: *fd,
+            .map(|dev| libc::pollfd {
+                fd: dev.fd(),
                 events: libc::POLLIN,
                 revents: 0,
             })
@@ -873,8 +942,9 @@ impl Keys {
             if p.revents & libc::POLLIN == 0 {
                 continue;
             }
-            let (fd, _, touch) = &mut self.fds[i];
-            let fd = *fd;
+            let dev = &mut self.devs[i];
+            let fd = dev.fd();
+            let touch = &mut dev.touch;
             let mut buf = [0u8; 24 * 16];
             let n = unsafe { libc::read(fd, buf.as_mut_ptr() as *mut c_void, buf.len()) };
             if n <= 0 {
@@ -948,6 +1018,26 @@ fn kmsg(line: &str) {
     use std::io::Write;
     if let Ok(mut f) = std::fs::OpenOptions::new().write(true).open("/dev/kmsg") {
         let _ = writeln!(f, "vela-drm: {line}");
+    }
+    // The kernel log dies with the reboot, and stopping the stock recovery takes
+    // adbd with it, so a failure on this screen is only readable tomorrow if it
+    // also lands on a partition that outlives the boot.
+    for candidate in [
+        "/metadata/vela/vela.log",
+        "/tmp/vela.log",
+        "/data/local/tmp/vela.log",
+    ] {
+        if let Some(parent) = std::path::Path::new(candidate).parent() {
+            let _ = std::fs::create_dir_all(parent);
+        }
+        if let Ok(mut f) = std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(candidate)
+        {
+            let _ = writeln!(f, "vela-drm: {line}");
+            break;
+        }
     }
 }
 
@@ -1423,15 +1513,27 @@ pub fn run() {
     // 没有 adb 的时候，屏幕是唯一的眼睛：把输入设备数量和触摸轴状态记进内核日志，
     // 这样"点了没反应"能立刻区分成三种原因（没打开 / 没有轴 / 轴读到了但没映射）。
     {
-        let total = keys.fds.len();
-        let touches = keys.fds.iter().filter(|(_, _, t)| t.enabled).count();
-        let singles = keys.fds.iter().filter(|(_, _, t)| t.single).count();
+        let total = keys.devs.len();
+        let touches = keys.touches();
+        let singles = keys.devs.iter().filter(|dev| dev.touch.single).count();
         kmsg(&format!(
             "input: {total} device(s), {touches} touch, {singles} single"
         ));
         // 警告只在真的没有触摸时弹：一个能用的输入设备是正常状态，不该每次都
         // 在屏幕上盖一张"输入设备 5 个"的条子
         if touches == 0 {
+            // 一个都点不动的机器上，唯一能带走的信息是"这些节点到底是谁"：
+            // 名字与轴范围进内核日志，重启回 Android 之后还能读
+            for dev in &keys.devs {
+                kmsg(&format!(
+                    "input {} name={:?} x={:?} y={:?} enabled={}",
+                    dev.path,
+                    device_name(dev.fd()),
+                    dev.touch.x,
+                    dev.touch.y,
+                    dev.touch.enabled
+                ));
+            }
             let note = if total == 0 {
                 "输入设备 0 个 · /dev/input 一个都没打开".to_string()
             } else {
@@ -1454,7 +1556,7 @@ pub fn run() {
     }
     println!(
         "vela: {width}x{height} · keys on {} device(s) · {seconds}s",
-        keys.fds.len()
+        keys.devs.len()
     );
 
     let start = Instant::now();
@@ -1732,16 +1834,17 @@ pub fn run() {
         // 一旦补上了就在界面上说一声，省得"点了没反应"要重刷镜像才能查。
         if keys.touches() == 0 && last_input_scan.elapsed() >= Duration::from_secs(1) {
             last_input_scan = Instant::now();
-            let before = keys.fds.len();
+            let before = keys.devs.len();
             keys.rescan(has("--touch-debug"));
-            if keys.fds.len() != before {
-                kmsg(&format!(
-                    "input: rescan {} -> {} device(s), {} touch",
-                    before,
-                    keys.fds.len(),
-                    keys.touches()
-                ));
-            }
+            // every attempt is worth a line: after `stop recovery` there is no
+            // adb, and this file is the only thing the next boot can read
+            kmsg(&format!(
+                "input: rescan #{} {} -> {} device(s), {} touch",
+                keys.scans,
+                before,
+                keys.devs.len(),
+                keys.touches()
+            ));
         }
 
         let pressed = keys.poll(Duration::from_millis(120));

@@ -119,13 +119,34 @@ TWRP 这类 recovery ramdisk 里带着自己的 `prop.default`，`ro.build.versi
 `ro.build.version.security_patch`、`ro.vendor.build.security_patch`。
 换一台机器要按它 Android 里 `getprop` 的真实值改，不要照抄这两个数字。
 
-## 6.7 打包出来的界面"看得见但点不动"
+## 6.7 打包出来的界面"看得见但点不动"：不要在 2 秒时抢面板
 
-由 `init` 拉起时，vela 常常比 `ueventd` 建出 `/dev/input/event*` 更早，而 `Keys::open` 只扫一次——
-于是整场都没有触摸。手工从 adb shell 里起（那时节点早就在）不会复现，这也是它最容易被误判成"驱动没起来"的地方。
+症状是一整排的：点不动、电量显示成 60%（真实是 100%）、FBE 面板报"连不上密钥服务"。它们不是三个问题，
+是**同一个原因**——接管面板太早。
 
-现在主循环每秒重扫一次（`Keys::rescan`，按 fd 去重追加），并在内核日志记一行
-`input: rescan N -> M device(s)`；真正的产品镜像里不再传 `--touch-debug`，所以点屏幕不会弹坐标。
+同一次启动（`/metadata/vela/vela.log`，重启不丢）里可以逐条对上：
+
+| 观测 | 抢跑（`stop recovery` 在开机 2.000 s） | 等触摸节点之后再接管 |
+| --- | --- | --- |
+| `/dev/input` | 只有 `qpnp_pon`、`qcom-hv-haptics`、`aw8697_haptic`、`gpio-keys` | 多出触摸节点 |
+| 电量 | 读到 `bms/capacity` 的粗值 60 | 读到 `battery/capacity` 的真实值 |
+| keymaster | `连不上密钥服务：回复里不是句柄对象（0x73622a85）` | 服务已注册，能解封到 238 字节 |
+
+机制：这台机器的触摸控制器要等**面板上电**才 probe，而面板是 stock recovery 点亮的。recovery 一被停掉，
+触摸节点就永远不会出现（补扫 60 秒也没有）；同一时刻 PMIC 只给粗电量、`hwservicemanager` 还没注册 keymaster。
+
+所以 `tools/pack-recovery.py` 生成的 `start.sh` 顺序是：**先**循环等 `/sys/class/input/event*/device/name`
+里出现 `touch|fts|synaptics|goodix|focaltech|novatek|himax`（最多 40 s），**再** `stop recovery`，然后起 vela。
+判据写在 `start.sh` 里而不是 C 代码里，因为顺序本身就是这一层的语义。
+
+配套的两处代码改动：
+
+- `crates/vela-drm/src/probe.rs` 的 `battery_node(name)` 先等 `/sys/class/power_supply/battery/*`
+  最多 4 s，拿不到才退到 `bms/*`——电量不再"偶然对"。
+- `crates/vela-drm/src/drm.rs` 的输入节点按 **path** 去重（旧实现按 fd 去重，重扫时同一节点被反复打开，
+  设备数每秒增长、fd 泄漏），`Keys::rescan` 最多 60 次；启动时一个触摸都没有才弹一次警告，并把每个节点的
+  名字与轴范围写进 `/metadata/vela/vela.log`，每次补扫也留一行 `input: rescan #N ...`。
+- 产品镜像不再传 `--touch-debug`，所以点屏幕不会弹坐标。
 
 
 ## 7. 代码在哪

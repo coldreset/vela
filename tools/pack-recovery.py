@@ -59,16 +59,29 @@ LAUNCHER = """#!/system/bin/sh
 # the wrong place still beats no log at all.
 export VELA_FONTS_DIR=/vela/fonts
 VELA_ARGS="--run --seconds 0"
-# A recovery you cannot look inside is a recovery you cannot fix, and stopping
-# the stock recovery tears down the USB gadget: push the config again, wait for
-# the kernel to rebuild it, and only then ask adbd to come back.
+# The touch controller probes only once the panel has power, and the panel gets
+# power when the stock recovery brings its own display up — measured: stopping
+# recovery at 2 s leaves /dev/input with the power key and the haptics and no
+# touchscreen at all, for the whole session. So let recovery run until a touch
+# node shows up, and only then take the panel from it.
+n=0
+while [ $n -lt 40 ]; do
+  if grep -qiE 'touch|fts|synaptics|goodix|focaltech|novatek|himax' \
+      /sys/class/input/event*/device/name 2>/dev/null; then
+    break
+  fi
+  sleep 1
+  n=$((n+1))
+done
+# Taking the panel means stopping the stock recovery, and its adbd goes with
+# it: on TWRP the gadget never comes back, so a product image has no adb after
+# this point (measured). The log below is what replaces it.
 stop recovery
-setprop sys.usb.config none
-sleep 1
-setprop sys.usb.config mtp,adb
-sleep 1
-start adbd
 LOG=/metadata/vela/vela-boot.log
+# /metadata is where the log and the FBE key directory live; the stock recovery
+# normally mounts it on its way up, and this image takes the panel before that
+mkdir -p /metadata 2>/dev/null
+mount -t ext4 /dev/block/by-name/metadata /metadata 2>/dev/null
 mkdir -p /metadata/vela 2>/dev/null
 if ! : >> $LOG 2>/dev/null; then
   LOG=/tmp/vela-boot.log
@@ -594,7 +607,10 @@ def main() -> int:
     ap.add_argument("--dry-run", action="store_true", help="report, do not write")
     ap.add_argument(
         "--start-on",
-        default="boot",
+        # `boot` runs before hwservicemanager knows keymaster and before ueventd
+        # has created the touchscreen node; waiting for the stock recovery to
+        # be running is what puts both in place (measured on mars).
+        default="property:init.svc.recovery=running",
         metavar="TRIGGER",
         help="init trigger that starts Vela, e.g. property:init.svc.recovery=running",
     )

@@ -73,10 +73,15 @@ pub fn run(dev: &DeviceSpec, pkg: Option<&PackageFacts>) -> Triage {
             code: "super_space",
             level: Level::Info,
             title: "动态分区是 virtual A/B".into(),
-            detail: format!(
-                "OTA 写进 /data 里的快照，super 空闲只影响能不能扩容逻辑分区；/data 还剩 {}。",
-                format_size(dev.data_free)
-            ),
+            detail: if dev.data_free == 0 {
+                "OTA 写进 /data 里的快照，super 空闲只影响能不能扩容逻辑分区；/data 还没挂，算不出快照余量。"
+                    .to_string()
+            } else {
+                format!(
+                    "OTA 写进 /data 里的快照，super 空闲只影响能不能扩容逻辑分区；/data 还剩 {}。",
+                    format_size(dev.data_free)
+                )
+            },
             evidence: format!(
                 "super · 空闲 {} / {} · 快照在 /data",
                 format_size(dev.super_free),

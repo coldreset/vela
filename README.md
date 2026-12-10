@@ -133,13 +133,13 @@ fastboot boot vela-recovery.img
 ## 验证状态
 
 开发机是 **Xiaomi 11 Pro**（`mars`，2 槽，VABC，AVB 关，FBE 开）。
-2026-12-09 用 `fastboot boot` 启动打包镜像实测；2026-12-10 在同一台机器上打通 `/data` 解密（Android 侧实测，非 recovery）；2026-12-11 在 Android 里用 `vela-drm --frame` 把 11 页全部重画了一遍，README 上的图就是这批。
+2026-12-09 用 `fastboot boot` 启动打包镜像实测；2026-12-10 在同一台机器上打通 `/data` 解密（Android 侧实测，非 recovery）；2026-12-11 在 Android 里用 `vela-drm --frame` 把 11 页全部重画了一遍，README 上的图就是这批；同一天在 recovery 里（原厂 `init` 拉起打包镜像）实测：界面能点、电量读数正确、`/data` 已解密并只读挂载。
 
 | | 内容 |
 |---|---|
 | ✅ 已验（真机） | 界面能起来并操作；文件浏览、内核日志、分区只读检查、诊断台、变更记录空状态、时区、语言切换、USB 模式切换、只读终端（查看可执行，写入被拒绝）、存储概览（127 个卷，最近挂载的排在前面，`/metadata` 的已用容量读得出来）、电源面板、USB 面板与存储概览面板的渲染 |
 | ✅ 已验（真机，/data 解密） | 从 `/metadata` 的五个文件走到 `/dev/block/mapper` 上一个可读 f2fs：推导 appId → keymaster `begin`/`update`/`finish` 拿到存储密钥 blob → `exportKey` 拿 68 字节内核材料 → `dm-default-key` 建映射 → 验偏移 1024 的 f2fs 魔数 → 只读挂载后列出真实目录。机制见 [`docs/notes/fbe-data-key.md`](docs/notes/fbe-data-key.md) |
-| ✅ 已验（真机，recovery 里挂 `/data`） | 打包进 TWRP 的 ramdisk、由原厂 `init` 拉起之后，`/proc/mounts` 里 `/dev/block/mapper/vela_data` 挂到 `/data`，f2fs 只读、`norecovery`；系统状态页显示 222 GiB 里已用 37 GiB，FBE 面板写「已解密，只读挂载」。要点是 ramdisk 的版本属性要填对（见上文 `--android-version`） |
+| ✅ 已验（真机，recovery 里挂 `/data`） | 打包进 TWRP 的 ramdisk、由原厂 `init` 拉起之后，`/proc/mounts` 里 `/dev/block/mapper/vela_data` 挂到 `/data`，f2fs 只读、`norecovery`；系统状态页显示 222 GiB 里已用 37 GiB，FBE 面板写「已解密，只读挂载」。要点是 ramdisk 的版本属性要填对（见上文 `--android-version`），并且 `stop recovery` 必须晚于触摸节点出现——抢在开机 2 秒时接管面板会让触摸、电量、keymaster 一起失败，见 [`docs/notes/fbe-data-key.md`](docs/notes/fbe-data-key.md) 第 6.7 节 |
 | ⏳ 本轮未复验 | 安装写入、备份与恢复、回滚、配方执行、下载队列——都要往 `/data` 落盘，而 `/data` 现在能读了，只是这些流程本轮还没在真机上重跑。项目早期在真机上验过写入与恢复（`dtbo_b` 的 4 KiB 与整分区、`boot_b` 的 4 KiB 与 192 MiB），记录在 [`docs/HANDOVER.md`](docs/HANDOVER.md)；之后代码改动很大，本轮没有重新验证 |
 | 🚫 按设计拒绝 | super / 逻辑分区写入（VABC 设备的逻辑分区只以 COW 快照存在） |
 | ⚠️ 依赖环境 | Wi-Fi 需要 recovery 里有无线网卡驱动、`wpa_supplicant`、`wpa_cli` 与 DHCP 客户端；没有时无线网络页会列明缺什么并拒绝扫描。`/data` 解密需要这台机器的 keymaster 服务在跑、`/metadata` 可读 |

@@ -102,9 +102,16 @@ pub fn device_spec() -> DeviceSpec {
             .cloned()
             .unwrap_or_default(),
         ab,
-        virtual_ab: cmd
-            .virtual_ab
-            .unwrap_or_else(|| layout.as_ref().map(|l| l.virtual_ab()).unwrap_or(false)),
+        // The cmdline is the weakest witness: a recovery ramdisk can carry
+        // `androidboot.virtual_ab=false` while the real device is snapshot
+        // based, and then this flag talks triage into crying wolf about
+        // `super` free space. Metadata flags win, and as a last resort a
+        // `super` that holds nothing but the running slot is a snapshot layout.
+        virtual_ab: cmd.virtual_ab.unwrap_or(false)
+            || layout
+                .as_ref()
+                .map(|l| l.virtual_ab() || (ab && !l.has_inactive_slot()))
+                .unwrap_or(false),
         slots: if ab { 2 } else { 1 },
         avb: locked && verified == Some("green"),
         fbe: crypto == Some("file"),
@@ -2399,6 +2406,21 @@ fn reboot_now() -> Result<(), String> {
     }
 }
 
+/// The charging node carries the real reading; the `bms` node answers earlier
+/// but coarse — a full pack was reported as 60% while the panel came up before
+/// the charger driver had probed. Wait for the charging node, and only take the
+/// other one when it never shows up.
+fn battery_node(name: &str) -> Option<String> {
+    let charging = format!("/sys/class/power_supply/battery/{name}");
+    for _ in 0..8 {
+        if let Ok(text) = std::fs::read_to_string(&charging) {
+            return Some(text);
+        }
+        std::thread::sleep(std::time::Duration::from_millis(500));
+    }
+    std::fs::read_to_string(format!("/sys/class/power_supply/bms/{name}")).ok()
+}
+
 pub fn runtime() -> Runtime {
     let mut rt = sample(true);
     // Wi-Fi is driven by `wifi_probe` / `wifi_start`, not by the Android service
@@ -2422,21 +2444,11 @@ fn sample(include_dsu: bool) -> Runtime {
         slot: cmd.slot,
         ..Default::default()
     };
-    rt.battery = read_first(&[
-        "/sys/class/power_supply/battery/capacity",
-        "/sys/class/power_supply/bms/capacity",
-    ])
-    .and_then(|s| vela_host::probe::parse_percent(&s));
-    rt.temp_c = read_first(&[
-        "/sys/class/power_supply/battery/temp",
-        "/sys/class/power_supply/bms/temp",
-    ])
-    .and_then(|s| vela_host::probe::parse_tenths_c(&s));
-    rt.charging = read_first(&[
-        "/sys/class/power_supply/battery/status",
-        "/sys/class/power_supply/usb/online",
-    ])
-    .and_then(|s| vela_host::probe::parse_charging(&s));
+    rt.battery = battery_node("capacity").and_then(|s| vela_host::probe::parse_percent(&s));
+    rt.temp_c = battery_node("temp").and_then(|s| vela_host::probe::parse_tenths_c(&s));
+    rt.charging = battery_node("status")
+        .or_else(|| read_first(&["/sys/class/power_supply/usb/online"]))
+        .and_then(|s| vela_host::probe::parse_charging(&s));
 
     if let Some((total, free)) = data_space() {
         rt.storage_total = Some(total);

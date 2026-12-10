@@ -109,6 +109,17 @@ impl SuperLayout {
         self.partitions.iter().filter(|p| !p.is_mapped())
     }
 
+    /// Whether any logical partition belongs to the inactive slot.
+    ///
+    /// On classic A/B the inactive slot's partitions live in `super` too, so
+    /// their absence is what a virtual A/B layout looks like: the inactive slot
+    /// is a COW snapshot in `/data` and `super` only holds the running slot.
+    pub fn has_inactive_slot(&self) -> bool {
+        self.partitions
+            .iter()
+            .any(|p| p.is_mapped() && p.name.ends_with("_b"))
+    }
+
     /// Highest byte any extent reaches inside `super`. The gap between this
     /// and the `super` partition size is the free budget.
     pub fn used_bytes(&self) -> u64 {
@@ -246,6 +257,15 @@ mod tests {
         assert!(!system_b.is_mapped());
         assert_eq!(system_b.size_bytes(), 0);
         assert_eq!(layout.mapped().count(), 6);
+    }
+
+    #[test]
+    fn a_layout_without_slot_b_is_a_snapshot_layout() {
+        let layout = parse_lpdump(MARS);
+        // the flags already say so, but the extents say it a second time: a
+        // classic A/B device would have slot b mapped inside super as well
+        assert!(layout.virtual_ab());
+        assert!(!layout.has_inactive_slot());
     }
 
     #[test]

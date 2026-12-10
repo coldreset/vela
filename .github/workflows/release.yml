@@ -1,0 +1,73 @@
+name: Release
+
+# A tag is the only thing that publishes. Everything else stays on CI, so a
+# release can always be reproduced from a commit that passed fmt/clippy/test.
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: build + publish (aarch64 musl)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Gate on the same checks CI runs
+        run: |
+          cargo fmt --all -- --check
+          cargo clippy --workspace --all-targets --locked -- -D warnings
+          cargo test --workspace --locked
+
+      - name: Build static binaries
+        run: |
+          rustup target add aarch64-unknown-linux-musl
+          rust_lld_dir="$(rustc --print sysroot)/lib/rustlib/$(rustc -vV | sed -n 's/^host: //p')/bin"
+          echo "$rust_lld_dir" >> "$GITHUB_PATH"
+          cargo build --locked --release -p vela-drm --target aarch64-unknown-linux-musl
+          cargo build --locked --release -p vela-cli --target aarch64-unknown-linux-musl
+
+      - name: Package
+        run: |
+          set -eu
+          version="${GITHUB_REF_NAME#v}"
+          [ -n "$version" ] || version="0.1.0"
+          target=aarch64-unknown-linux-musl
+          out="target/$target/release"
+          mkdir -p dist/stage
+          cp "$out/vela-drm" "dist/stage/vela-drm"
+          cp "$out/vela" "dist/stage/vela"
+          cp tools/pack-recovery.py tools/bootimage.py tools/cpio.py dist/stage/
+          cp README.md THIRD_PARTY.md docs/porting.md dist/stage/
+          name="vela-${version}-${target}"
+          tar -C dist/stage -czf "dist/${name}.tar.gz" .
+          ( cd dist && sha256sum "${name}.tar.gz" > SHA256SUMS.txt )
+          ls -l dist
+
+      - name: Publish
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            dist/*.tar.gz
+            dist/SHA256SUMS.txt
+          generate_release_notes: true
+          body: |
+            `vela-drm` 是设备侧（小米 11 Pro / `mars` 上验过），`vela` 是主机侧 CLI。
+            两个都是 `aarch64-unknown-linux-musl` 静态链接，放进 recovery 的 ramdisk 或
+            直接在宿主 Linux 上跑，都不需要 glibc。
+
+            校验：`sha256sum -c SHA256SUMS.txt`。
+            `/data` 解密与写入的前置条件见 README 的「验证状态」。

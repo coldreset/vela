@@ -628,8 +628,14 @@ ramdisk 里没有 `init` / `init.rc`、或已经有 `/vela` 时拒绝并说明�
 
 | 功能 | 现在的状态 | 缺什么 |
 |---|---|---|
-| FBE 解密 | 只读诊断。**"recovery 解不开 `/data`"这句要更正**：解不开的是官方 TWRP 3.7.0 与这台机器的原厂 Mi Recovery，不是所有 recovery。支持 keymaster 4.x + `dm-default-key` v2 + FBE v2 wrappedkey 的构建可以解开（先用 `fastboot boot` 临时起，不写分区），详见 `docs/fbe-notes.md` | 要在 Vela 内部自己做，就得把"认 keymaster 版本 + 解 metadata + 用凭据解 CE"这条链实现一遍；在此之前如实标"只做只读诊断" |
-| 正式 recovery 镜像（B 路线） | 打包工具已就绪并自测通过 | 原厂 recovery 镜像（要手机导出）+ 真机 `fastboot boot` 验证 |
+| FBE 解密 | **链路已通**：`vela-host/src/fbe.rs` 走 keymaster `begin`/`update`/`finish` 拿到存储密钥 blob → `exportKey` 拿 68 字节内核材料 → `dm-default-key`（`wrappedkey_v0 sector_size:4096 iv_large_sectors`）→ 偏移 1024 验 f2fs 魔数 → 只读挂载。真机在 Android 运行时验过三次，界面也有只读面板，启动时会自动试一次 | **在 recovery 启动时把它当 `/data` 用**。现在挂到 `/mnt/vela-data`，因为 `fastboot boot` 起的镜像里 Android 的 `/data` 已占着那个路径；另外 `tools/pack-recovery.py` 打出来的 TWRP 底镜像里 **adbd 没起来**，界面是否正常只差屏幕上的一次确认 |
+| Wi-Fi | 代码齐全：`vela-host/src/wifi.rs` 只做文本进出（解析 `wpa_cli scan_results` / `status`、生成 `wpa_supplicant.conf`），`probe::wifi_probe` / `wifi_start` / `wifi_take` 在工作线程里起进程 | **镜像里没有件**：`wpa_supplicant`、`wpa_cli`、`dhcpcd`、`ip`、`iw` 全部不存在；`/vendor/lib/modules/{cnss2,wlan}.ko` 在但没加载，`/vendor/firmware` 在 recovery 里没挂 ⇒ 先把这些搬进 ramdisk 并 `modprobe` 出 `wlan0`，才谈得上扫描 |
+| 写入 / 备份 / 回滚 / 配方 / 下载落盘 | 机制都在（`apply.rs` 先备份再写、`probe::execute(SystemCmd::…)` 已接） | 全部依赖「recovery 里 `/data` 可写」。早期在真机上验过 `dtbo_b` 与 `boot_b` 的写入，那一轮之后代码改动很大，需要重验 |
+| 正式 recovery 镜像（B 路线） | 打包工具就绪（`tools/pack-recovery.py`，以 TWRP 的 ramdisk 为底能打包并 `fastboot boot` 成功） | 镜像内 adbd 与 `vela-drm` 的自启动还没在屏幕上确认过；原厂 recovery 镜像拿不到（这台没有 recovery 分区） |
+| 增量 payload | 明确拒绝（要旧镜像才能重建） | 要么实现 `delta_generator` 的对应逻辑，要么继续如实拒绝 |
+| 发布流水线 | 清单 + 校验有初版（`vela update`） | 产物打包、签名、自动发布 |
+| keymaster 覆盖面 | 只覆盖 HIDL 4.x（Android 13 及以前） | Android 14+ 换成 AIDL keymaster，要另写一套 binder 绑定 |
+| 机型适配 | 只做了 `mars`（小米 11 Pro） | 其它机型的 profile 与 `never_write` 名单 |
 
 ---
 

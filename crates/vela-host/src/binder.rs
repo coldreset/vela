@@ -75,10 +75,7 @@ struct TransactionData {
 
 fn as_bytes<T>(value: &T) -> &[u8] {
     unsafe {
-        std::slice::from_raw_parts(
-            (value as *const T).cast::<u8>(),
-            std::mem::size_of::<T>(),
-        )
+        std::slice::from_raw_parts((value as *const T).cast::<u8>(), std::mem::size_of::<T>())
     }
 }
 
@@ -315,12 +312,7 @@ impl Binder {
     }
 
     /// Send a transaction and copy the reply out of the driver's mapping.
-    pub fn transact(
-        &self,
-        handle: u64,
-        code: u32,
-        message: &Message,
-    ) -> Result<Reply, Failure> {
+    pub fn transact(&self, handle: u64, code: u32, message: &Message) -> Result<Reply, Failure> {
         self.transact_parcel(
             handle,
             code,
@@ -377,7 +369,7 @@ impl Binder {
             read_buffer: read.as_mut_ptr() as u64,
             ..Default::default()
         };
-        let rc = unsafe { libc::ioctl(fd, BINDER_WRITE_READ, &mut rw as *mut WriteRead) };
+        let rc = unsafe { libc::ioctl(fd, BINDER_WRITE_READ as _, &mut rw as *mut WriteRead) };
         let mut said = if rc < 0 {
             let errno = io::Error::last_os_error().raw_os_error().unwrap_or(0);
             if errno != libc::EAGAIN && errno != libc::EWOULDBLOCK {
@@ -392,7 +384,17 @@ impl Binder {
             let codes: Vec<String> = said
                 .chunks(4)
                 .take(8)
-                .map(|w| format!("{:08x}", u32::from_le_bytes([w[0], w.get(1).copied().unwrap_or(0), w.get(2).copied().unwrap_or(0), w.get(3).copied().unwrap_or(0)])))
+                .map(|w| {
+                    format!(
+                        "{:08x}",
+                        u32::from_le_bytes([
+                            w[0],
+                            w.get(1).copied().unwrap_or(0),
+                            w.get(2).copied().unwrap_or(0),
+                            w.get(3).copied().unwrap_or(0)
+                        ])
+                    )
+                })
                 .collect();
             eprintln!("binder: {} 字节，头几个字 {:?}", said.len(), codes);
         }
@@ -407,7 +409,8 @@ impl Binder {
                 read_buffer: fresh.as_mut_ptr() as u64,
                 ..Default::default()
             };
-            let rc = unsafe { libc::ioctl(fd, BINDER_WRITE_READ, &mut only as *mut WriteRead) };
+            let rc =
+                unsafe { libc::ioctl(fd, BINDER_WRITE_READ as _, &mut only as *mut WriteRead) };
             if rc < 0 {
                 let errno = io::Error::last_os_error().raw_os_error().unwrap_or(0);
                 if errno == libc::EAGAIN || errno == libc::EWOULDBLOCK {
@@ -485,7 +488,7 @@ fn acquire_handles(
             write_buffer: cmd.as_mut_ptr() as u64,
             ..Default::default()
         };
-        let rc = unsafe { libc::ioctl(fd, BINDER_WRITE_READ, &mut rw as *mut WriteRead) };
+        let rc = unsafe { libc::ioctl(fd, BINDER_WRITE_READ as _, &mut rw as *mut WriteRead) };
         if tracing() {
             eprintln!("binder: BC_ACQUIRE {handle} 鈫?{rc}");
         }
@@ -496,7 +499,7 @@ fn acquire_handles(
             write_buffer: cmd.as_mut_ptr() as u64,
             ..Default::default()
         };
-        let rc = unsafe { libc::ioctl(fd, BINDER_WRITE_READ, &mut rw as *mut WriteRead) };
+        let rc = unsafe { libc::ioctl(fd, BINDER_WRITE_READ as _, &mut rw as *mut WriteRead) };
         if tracing() {
             let errno = io::Error::last_os_error();
             eprintln!("binder: BC_ACQUIRE {handle} → {rc}（{errno}）");
@@ -527,8 +530,7 @@ fn scan(fd: i32, mut said: &[u8], map_base: *mut u8, map_len: usize) -> Option<R
                 if said.len() < 64 {
                     return None;
                 }
-                let td: TransactionData =
-                    unsafe { std::ptr::read_unaligned(said.as_ptr().cast()) };
+                let td: TransactionData = unsafe { std::ptr::read_unaligned(said.as_ptr().cast()) };
                 if tracing() {
                     let list: Vec<u64> = if td.offsets_size > 0
                         && (td.offsets as usize) >= map_base as usize
@@ -558,7 +560,8 @@ fn scan(fd: i32, mut said: &[u8], map_base: *mut u8, map_len: usize) -> Option<R
                 let at = td.buffer as usize;
                 // The payload lives inside our own mapping; anything outside it
                 // is a reply we cannot read, not one worth crashing on.
-                if map_base.is_null() || at < start || at + td.data_size as usize > start + map_len {
+                if map_base.is_null() || at < start || at + td.data_size as usize > start + map_len
+                {
                     if tracing() {
                         eprintln!(
                             "binder: 回执指针 {:#x} 不在映射 {:#x}+{map_len} 内",
@@ -571,7 +574,8 @@ fn scan(fd: i32, mut said: &[u8], map_base: *mut u8, map_len: usize) -> Option<R
                     std::slice::from_raw_parts(td.buffer as *const u8, td.data_size as usize)
                 }
                 .to_vec();
-                let children = collect_children(&out, td.offsets, td.offsets_size, map_base, map_len);
+                let children =
+                    collect_children(&out, td.offsets, td.offsets_size, map_base, map_len);
 
                 // 回复里的句柄归**回复缓冲区**所有：内核在 `BC_FREE_BUFFER` 时会把这块
                 // 缓冲区里的 HANDLE 对象逐个减引用。先自己 `BC_ACQUIRE` 拿一份强引用，
@@ -586,7 +590,7 @@ fn scan(fd: i32, mut said: &[u8], map_base: *mut u8, map_len: usize) -> Option<R
                     ..Default::default()
                 };
                 // 顺序不能反：先加引用，再放缓冲区。
-                unsafe { libc::ioctl(fd, BINDER_WRITE_READ, &mut fw as *mut WriteRead) };
+                unsafe { libc::ioctl(fd, BINDER_WRITE_READ as _, &mut fw as *mut WriteRead) };
                 return Some(Reply {
                     data: out,
                     children,

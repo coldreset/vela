@@ -25,12 +25,10 @@ const TARGET_COUNT_OFF: usize = 20;
 const FLAGS_OFF: usize = 32;
 const DATA_OFF: usize = 312;
 
-
 fn iowr(cmd: u8) -> libc::c_int {
     let (ty, nr, sz) = (DM_IOCTL as u32, cmd as u32, IOCTL_BYTES as u32);
     (3u32 << 30 | (sz << 16) | (ty << 8) | nr) as i32
 }
-
 
 /// The `dm_target_spec` the kernel reads out of the table-load body, 40 bytes.
 const SPEC_BYTES: usize = 40;
@@ -44,7 +42,12 @@ fn put_u32(buffer: &mut [u8], at: usize, value: u32) {
 }
 
 /// Fill the ioctl header every call shares.
-fn header(name: &str, data_start: u32, data_size: u32, target_count: u32) -> Result<Vec<u8>, Failure> {
+fn header(
+    name: &str,
+    data_start: u32,
+    data_size: u32,
+    target_count: u32,
+) -> Result<Vec<u8>, Failure> {
     if name.is_empty() || name.len() >= 127 {
         return Err(Failure::Io(libc::EINVAL));
     }
@@ -61,7 +64,7 @@ fn call(buffer: &mut [u8], cmd: u8) -> Result<(), Failure> {
     let file = open_control()?;
     let fd = file.as_raw_fd();
     let ptr = buffer.as_mut_ptr();
-    let rc = unsafe { libc::ioctl(fd, iowr(cmd), ptr) };
+    let rc = unsafe { libc::ioctl(fd, iowr(cmd) as _, ptr) };
     if rc < 0 {
         return Err(Failure::Io(
             io::Error::last_os_error().raw_os_error().unwrap_or(0),
@@ -155,13 +158,11 @@ fn logical_block_size(device: &str) -> u64 {
     if base.is_empty() {
         return 4096;
     }
-    std::fs::read_to_string(format!(
-        "/sys/class/block/{base}/queue/logical_block_size"
-    ))
-    .ok()
-    .and_then(|text| text.trim().parse().ok())
-    .filter(|size: &u64| *size >= 512 && size.is_power_of_two())
-    .unwrap_or(4096)
+    std::fs::read_to_string(format!("/sys/class/block/{base}/queue/logical_block_size"))
+        .ok()
+        .and_then(|text| text.trim().parse().ok())
+        .filter(|size: &u64| *size >= 512 && size.is_power_of_two())
+        .unwrap_or(4096)
 }
 
 /// Load a `default-key` target with an explicit flag list, for the cases the
@@ -206,14 +207,13 @@ fn load(
     call(&mut buffer, 9)
 }
 
-
 /// Size of a block device in bytes, via the one ioctl that works whether or
 /// not the device has a filesystem.
 pub fn device_bytes(path: &str) -> io::Result<u64> {
     const BLKGETSIZE64: libc::c_int = 0x8008_1272u32 as i32;
     let file = File::options().read(true).open(path)?;
     let mut bytes: u64 = 0;
-    let rc = unsafe { libc::ioctl(file.as_raw_fd(), BLKGETSIZE64, &mut bytes as *mut u64) };
+    let rc = unsafe { libc::ioctl(file.as_raw_fd(), BLKGETSIZE64 as _, &mut bytes as *mut u64) };
     if rc < 0 {
         return Err(io::Error::last_os_error());
     }
@@ -358,7 +358,6 @@ pub fn parse_targets(data: &[u8]) -> Vec<Target> {
     out
 }
 
-
 /// The targets of one mapped device, as the kernel has them now: a working
 /// table is the best teacher for building our own.
 pub fn table(name: &str) -> Result<Vec<String>, Failure> {
@@ -387,7 +386,10 @@ pub fn table_with_dump(name: &str, dump: bool) -> Result<Vec<String>, Failure> {
     if dump {
         let start = DATA_OFF;
         let end = (DATA_OFF + 160).min(buffer.len());
-        let hex: String = buffer[start..end].iter().map(|b| format!("{b:02x}")).collect();
+        let hex: String = buffer[start..end]
+            .iter()
+            .map(|b| format!("{b:02x}"))
+            .collect();
         eprintln!("raw: {hex}");
     }
     let mut out = Vec::new();
@@ -432,7 +434,7 @@ pub fn version() -> Result<[u32; 3], Failure> {
     buffer[DATA_SIZE_OFF..DATA_SIZE_OFF + 4].copy_from_slice(&(IOCTL_BYTES as u32).to_le_bytes());
     buffer[DATA_START_OFF..DATA_START_OFF + 4].copy_from_slice(&0u32.to_le_bytes());
     let ptr = buffer.as_mut_ptr();
-    let rc = unsafe { libc::ioctl(fd, iowr(DM_VERSION_CMD), ptr) };
+    let rc = unsafe { libc::ioctl(fd, iowr(DM_VERSION_CMD) as _, ptr) };
     if rc < 0 {
         return Err(Failure::Io(
             io::Error::last_os_error().raw_os_error().unwrap_or(0),
@@ -462,7 +464,7 @@ pub fn targets() -> Result<Vec<Target>, Failure> {
     buffer[FLAGS_OFF..FLAGS_OFF + 4].copy_from_slice(&0u32.to_le_bytes());
 
     let ptr = buffer.as_mut_ptr();
-    let rc = unsafe { libc::ioctl(fd, iowr(DM_LIST_VERSIONS_CMD), ptr) };
+    let rc = unsafe { libc::ioctl(fd, iowr(DM_LIST_VERSIONS_CMD) as _, ptr) };
     if rc < 0 {
         return Err(Failure::Io(
             io::Error::last_os_error().raw_os_error().unwrap_or(0),

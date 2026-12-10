@@ -4,8 +4,8 @@
 //! by the host preview, the on-device renderer and any future test harness.
 
 pub mod i18n;
-pub mod profile;
 pub mod ledger;
+pub mod profile;
 pub mod state;
 pub mod tokens;
 

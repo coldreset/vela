@@ -116,11 +116,10 @@ pub fn sha512(data: &[u8]) -> [u8; 64] {
     let mut state = H0;
 
     // 整块走迭代器，剩下的尾巴单独处理，避免再拷一份完整输入。
-    let mut blocks = data.chunks_exact(BLOCK);
-    for block in blocks.by_ref() {
+    let (blocks, rest) = data.as_chunks::<BLOCK>();
+    for block in blocks {
         compress(&mut state, block);
     }
-    let rest = blocks.remainder();
 
     // 填充规则：先写 0x80，补 0 到 112 mod 128，最后 16 字节放比特长度。
     // 剩余不足 112 字节时长度能塞进当前块；否则必须再吃一整块。
@@ -133,12 +132,12 @@ pub fn sha512(data: &[u8]) -> [u8; 64] {
     let bits = (data.len() as u128) * 8;
     tail[tail_len - 16..tail_len].copy_from_slice(&bits.to_be_bytes());
 
-    for block in tail[..tail_len].chunks_exact(BLOCK) {
+    for block in tail[..tail_len].as_chunks::<BLOCK>().0 {
         compress(&mut state, block);
     }
 
     let mut out = [0u8; 64];
-    for (slot, word) in out.chunks_exact_mut(8).zip(state.iter()) {
+    for (slot, word) in out.as_chunks_mut::<8>().0.iter_mut().zip(state.iter()) {
         slot.copy_from_slice(&word.to_be_bytes());
     }
     out
@@ -268,12 +267,12 @@ mod tests {
         // 112 字节时 0x80 正好落在块尾，必须追加一整块再写长度。
         // 这两种情况是手写填充最容易写错的地方，所以都钉死。
         assert_eq!(
-            sha512_hex(&vec![b'x'; 111]),
+            sha512_hex(&[b'x'; 111]),
             "9a2a120825c2319867758ec277924f6faa254968bf752046dacdd948d8ad299b\
              10359fd04bfd7d3810b5fa1b16a294236138baff981cbb85248478053ac4d3dd"
         );
         assert_eq!(
-            sha512_hex(&vec![b'x'; 112]),
+            sha512_hex(&[b'x'; 112]),
             "a3722b515ef40c910f2419f6e0da8ca51d410114ce6272faae64045f9e9f630e\
              7fa8dd5a3243c9860b899d148c3da4bc0f9e07454542604d030bb55531fe0d5b"
         );
@@ -283,7 +282,7 @@ mod tests {
     fn exact_block_multiple_needs_a_full_extra_block() {
         // 128 字节是整块边界，填充后必须再吃两块（0x80 块 + 长度块）。
         assert_eq!(
-            sha512_hex(&vec![b'x'; 128]),
+            sha512_hex(&[b'x'; 128]),
             "e2e22f8422b54b06e35c3ea30a383d1de7a8fbc27992923074103117020d8dd7\
              024c3ecf7d6d1a15a6de5a75ff32fb486b9e8ced4c02ffe05822bf2cb734d0e0"
         );

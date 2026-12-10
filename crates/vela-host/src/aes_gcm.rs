@@ -365,7 +365,7 @@ mod tests {
             .bytes()
             .filter(|byte| !byte.is_ascii_whitespace())
             .collect();
-        assert!(clean.len() % 2 == 0, "十六进制长度必须是偶数");
+        assert!(clean.len().is_multiple_of(2), "十六进制长度必须是偶数");
         let mut out = Vec::with_capacity(clean.len() / 2);
         for pair in clean.chunks(2) {
             let hi = (pair[0] as char).to_digit(16).expect("十六进制数字") as u8;

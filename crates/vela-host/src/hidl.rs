@@ -194,7 +194,7 @@ impl Parcel {
     }
 
     fn pad4(&mut self) {
-        while self.data.len() % 4 != 0 {
+        while !self.data.len().is_multiple_of(4) {
             self.data.push(0);
         }
     }
@@ -227,7 +227,8 @@ impl Parcel {
         self.data.extend_from_slice(&TYPE_PTR.to_le_bytes());
         self.data.extend_from_slice(&flags.to_le_bytes());
         self.data.extend_from_slice(&0u64.to_le_bytes());
-        self.data.extend_from_slice(&(payload.len() as u64).to_le_bytes());
+        self.data
+            .extend_from_slice(&(payload.len() as u64).to_le_bytes());
         self.data
             .extend_from_slice(&u64::from(parent.unwrap_or(0)).to_le_bytes());
         self.data
@@ -268,13 +269,13 @@ impl Parcel {
         let pending = std::mem::take(&mut self.pending);
         let mut places = Vec::with_capacity(pending.len());
         for item in &pending {
-            while self.data.len() % 8 != 0 {
+            while !self.data.len().is_multiple_of(8) {
                 self.data.push(0);
             }
             places.push(self.data.len());
             self.data.extend_from_slice(&item.bytes);
         }
-        while self.data.len() % 8 != 0 {
+        while !self.data.len().is_multiple_of(8) {
             self.data.push(0);
         }
         self.places = places.clone();
@@ -360,7 +361,7 @@ impl Parcel {
             let at = index * STRIDE;
             elements[at..at + 4].copy_from_slice(&param.tag.to_le_bytes());
             if param.blob.is_empty() {
-                elements[at + 8..at + 16].copy_from_slice(&u64::from(param.value).to_le_bytes());
+                elements[at + 8..at + 16].copy_from_slice(&param.value.to_le_bytes());
             } else {
                 let len = param.blob.len() as u32;
                 elements[at + BLOB_LEN..at + BLOB_LEN + 4].copy_from_slice(&len.to_le_bytes());
@@ -443,7 +444,12 @@ pub fn delete_key_request(key_blob: &[u8]) -> Parcel {
 }
 
 /// `exportKey(KeyFormat, vec<uint8_t> keyBlob, vec<uint8_t> clientId, vec<uint8_t> appData)`
-pub fn export_key_request(format: u32, key_blob: &[u8], client_id: &[u8], app_data: &[u8]) -> Parcel {
+pub fn export_key_request(
+    format: u32,
+    key_blob: &[u8],
+    client_id: &[u8],
+    app_data: &[u8],
+) -> Parcel {
     let mut parcel = Parcel::with_token(INTERFACE);
     parcel.word(format);
     parcel.bytes(key_blob);
@@ -573,4 +579,3 @@ mod tests {
         assert_eq!(handle, 0x1122_3344_5566_7788);
     }
 }
-

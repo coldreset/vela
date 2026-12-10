@@ -173,8 +173,7 @@ pub fn unseal(encrypted_key: &[u8], app_id: &[u8]) -> Result<Vec<u8>, Error> {
     let key = wrapping_key(app_id);
     let nonce = &encrypted_key[..NONCE_BYTES];
     let sealed = &encrypted_key[NONCE_BYTES..];
-    let plaintext =
-        aes256_gcm_decrypt(&key, nonce, &[], sealed).map_err(|_| Error::Tag)?;
+    let plaintext = aes256_gcm_decrypt(&key, nonce, &[], sealed).map_err(|_| Error::Tag)?;
     if plaintext.is_empty() {
         return Err(Error::Empty);
     }
@@ -246,7 +245,10 @@ impl Unsealed {
         match self {
             Unsealed::Key(bytes) => format!("拿到卷密钥本身（{} 字节）", bytes.len()),
             Unsealed::KeyBlob(bytes) => {
-                format!("解封出 {} 字节的密钥服务 blob，还要再交给 Keymaster 一次", bytes.len())
+                format!(
+                    "解封出 {} 字节的密钥服务 blob，还要再交给 Keymaster 一次",
+                    bytes.len()
+                )
             }
         }
     }
@@ -312,7 +314,9 @@ mod tests {
             app_id(&[0u8; 8], "scrypt", b"hunter2"),
             Err(Error::Stretching("scrypt".to_string()))
         );
-        assert!(Error::Stretching("scrypt".to_string()).zh().contains("密码"));
+        assert!(Error::Stretching("scrypt".to_string())
+            .zh()
+            .contains("密码"));
     }
 
     #[test]

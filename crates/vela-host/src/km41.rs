@@ -262,7 +262,11 @@ pub fn read_begin(reply: &[u8]) -> Result<(i32, Option<u64>), String> {
     if status != 0 {
         let detail = reply
             .get(4..)
-            .map(|rest| String::from_utf8_lossy(rest).trim_end_matches('\0').to_string())
+            .map(|rest| {
+                String::from_utf8_lossy(rest)
+                    .trim_end_matches('\0')
+                    .to_string()
+            })
             .unwrap_or_default();
         return Err(format!("HIDL status = {status}，异常信息 {detail:?}"));
     }
@@ -284,12 +288,19 @@ pub fn begin(key_blob: &[u8], app_id: &[u8]) -> Result<(u64, i32), String> {
     if std::env::args().any(|arg| arg.starts_with("dump")) {
         // 诊断：把发出去的对象数组原样列出来。
         for (at, length, parent, parent_offset) in parcel.objects() {
-            eprintln!(
-                "对象 @{at} 长度 {length} parent {parent} parent_offset {parent_offset}"
-            );
+            eprintln!("对象 @{at} 长度 {length} parent {parent} parent_offset {parent_offset}");
         }
-        eprintln!("data 共 {} 字节，offsets {} 个", parcel.data.len(), parcel.objects().len());
-        let head: Vec<String> = parcel.data.iter().take(72).map(|b| format!("{b:02x}")).collect();
+        eprintln!(
+            "data 共 {} 字节，offsets {} 个",
+            parcel.data.len(),
+            parcel.objects().len()
+        );
+        let head: Vec<String> = parcel
+            .data
+            .iter()
+            .take(72)
+            .map(|b| format!("{b:02x}"))
+            .collect();
         eprintln!("前 72 字节 {}", head.join(" "));
     }
     let reply = transact(handle, hidl::BEGIN, &mut parcel)?;
@@ -322,7 +333,11 @@ pub fn characteristics(key_blob: &[u8], client_id: &[u8]) -> Result<Vec<Param>, 
 }
 
 /// 同上，但事务码由调用方给：4.1 服务上方法编号需要现场确认。
-pub fn characteristics_with(code: u32, key_blob: &[u8], client_id: &[u8]) -> Result<Vec<Param>, String> {
+pub fn characteristics_with(
+    code: u32,
+    key_blob: &[u8],
+    client_id: &[u8],
+) -> Result<Vec<Param>, String> {
     let handle = service()?;
     // 令牌必须和 `begin` 用同一个 4.0 接口名：服务端 `enforceInterface` 认的是
     // 它自己那层的名字，写成 4.1 会被判 FAILED_TRANSACTION（回执只有 4 字节）。
@@ -434,7 +449,11 @@ pub fn generate_key(handle: u64, app_id: &[u8]) -> Result<(Vec<u8>, i32), String
     let mut parcel = hidl::generate_key_request(&params);
     let reply = transact_full(handle, hidl::GENERATE_KEY, &mut parcel)?;
     if std::env::args().any(|arg| arg.contains("dump")) {
-        eprintln!("generateKey 回执 {} 字节：{}", reply.data.len(), hex(&reply.data));
+        eprintln!(
+            "generateKey 回执 {} 字节：{}",
+            reply.data.len(),
+            hex(&reply.data)
+        );
         for (at, chunk) in &reply.children {
             eprintln!("  子 buffer {at:#x} 长 {}：{}", chunk.len(), hex(chunk));
         }
@@ -448,8 +467,8 @@ pub fn generate_key(handle: u64, app_id: &[u8]) -> Result<(Vec<u8>, i32), String
             hex(&reply.data)
         ));
     }
-    let (pointer, count) = root_vec(&reply, 0)
-        .ok_or_else(|| format!("回执里没有 keyBlob：{}", hex(&reply.data)))?;
+    let (pointer, count) =
+        root_vec(&reply, 0).ok_or_else(|| format!("回执里没有 keyBlob：{}", hex(&reply.data)))?;
     let blob = match reply.at(pointer) {
         Some(chunk) => chunk.get(..count).unwrap_or(chunk).to_vec(),
         None => Vec::new(),
@@ -472,7 +491,10 @@ pub fn begin_with(
         hidl::Param::number(hidl::TAG_MAC_LENGTH, hidl::MAC_BITS),
     ];
     if !app_id.is_empty() {
-        params.push(hidl::Param::bytes(hidl::TAG_APPLICATION_ID, app_id.to_vec()));
+        params.push(hidl::Param::bytes(
+            hidl::TAG_APPLICATION_ID,
+            app_id.to_vec(),
+        ));
     }
     params.extend_from_slice(extra);
     begin_with_params(handle, purpose, key_blob, &params)
@@ -550,7 +572,10 @@ pub fn decrypt_with_keystore(
 ) -> Result<Vec<u8>, String> {
     use hidl::{Param, TAG_APPLICATION_ID, TAG_BLOCK_MODE, TAG_MAC_LENGTH, TAG_NONCE, TAG_PADDING};
     if message.len() <= 12 + 16 {
-        return Err(format!("encrypted_key 只有 {} 字节，连 nonce 和 mac 都不够", message.len()));
+        return Err(format!(
+            "encrypted_key 只有 {} 字节，连 nonce 和 mac 都不够",
+            message.len()
+        ));
     }
     let (nonce, body) = message.split_at(12);
     let params = vec![
@@ -560,10 +585,17 @@ pub fn decrypt_with_keystore(
         Param::bytes(TAG_APPLICATION_ID, app_id.to_vec()),
         Param::bytes(TAG_NONCE, nonce.to_vec()),
     ];
-    let (operation, error) =
-        begin_with_params(handle, hidl::PURPOSE_DECRYPT, strip_container(key_blob), &params)?;
+    let (operation, error) = begin_with_params(
+        handle,
+        hidl::PURPOSE_DECRYPT,
+        strip_container(key_blob),
+        &params,
+    )?;
     if error != 0 {
-        return Err(format!("begin 返回 ErrorCode {error}（{}）", zh_code(error)));
+        return Err(format!(
+            "begin 返回 ErrorCode {error}（{}）",
+            zh_code(error)
+        ));
     }
     let mut parcel = hidl::update_request(operation, None, body);
     let reply = transact_full(handle, hidl::UPDATE, &mut parcel)?;
@@ -633,12 +665,19 @@ pub fn export_key(
     client_id: &[u8],
     app_data: &[u8],
 ) -> Result<Vec<u8>, String> {
-    let mut parcel =
-        hidl::export_key_request(hidl::KEY_FORMAT_RAW, strip_container(key_blob), client_id, app_data);
+    let mut parcel = hidl::export_key_request(
+        hidl::KEY_FORMAT_RAW,
+        strip_container(key_blob),
+        client_id,
+        app_data,
+    );
     let reply = transact_full(handle, hidl::EXPORT_KEY, &mut parcel)?;
     let code = reply.word(4) as i32;
     if code != 0 {
-        return Err(format!("exportKey 返回 ErrorCode {code}（{}）", zh_code(code)));
+        return Err(format!(
+            "exportKey 返回 ErrorCode {code}（{}）",
+            zh_code(code)
+        ));
     }
     let (pointer, count) = root_vec(&reply, 0)
         .ok_or_else(|| format!("exportKey 回执里没有密钥材料：{}", hex(&reply.data)))?;

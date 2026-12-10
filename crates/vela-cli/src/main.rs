@@ -1509,7 +1509,11 @@ fn cmd_fbe_key() -> Result<ExitCode, String> {
     let handle = km41::service()?;
     let plain = km41::decrypt_with_keystore(handle, blob, &app, &keys.encrypted_key)?;
     // 整段打出来：这段明文是 TEE 封好的 blob，离开本机就没用，但字节本身要能逐位核对。
-    println!("encrypted_key 解封得到 {} 字节：{}", plain.len(), hex(&plain));
+    println!(
+        "encrypted_key 解封得到 {} 字节：{}",
+        plain.len(),
+        hex(&plain)
+    );
     let material = km41::export_key(handle, &plain, &[], &[])?;
     // 这份材料是 TEE 封好的 wrapped key，内核连同尾部一起交给密钥管理单元；
     // 少一个字节密钥槽就装不进去，所以只能整段交出去，不能截断。
@@ -1521,10 +1525,13 @@ fn cmd_fbe_key() -> Result<ExitCode, String> {
         return Ok(ExitCode::SUCCESS);
     }
 
-    let device = ["/dev/block/by-name/userdata", "/dev/block/bootdevice/by-name/userdata"]
-        .into_iter()
-        .find(|path| std::path::Path::new(path).exists())
-        .ok_or("找不到 userdata 块设备")?;
+    let device = [
+        "/dev/block/by-name/userdata",
+        "/dev/block/bootdevice/by-name/userdata",
+    ]
+    .into_iter()
+    .find(|path| std::path::Path::new(path).exists())
+    .ok_or("找不到 userdata 块设备")?;
     let bytes = dm::device_bytes(device).map_err(|why| format!("读设备大小失败：{why}"))?;
     let sectors = (bytes / 512) & !7u64;
     println!("{device} {bytes} 字节，{sectors} 扇区");
@@ -1555,7 +1562,14 @@ fn cmd_fbe_key() -> Result<ExitCode, String> {
 
     let _ = std::fs::create_dir_all("/mnt/vela-data");
     let mounted = std::process::Command::new("mount")
-        .args(["-t", "f2fs", "-o", "ro,norecovery", node.as_str(), "/mnt/vela-data"])
+        .args([
+            "-t",
+            "f2fs",
+            "-o",
+            "ro,norecovery",
+            node.as_str(),
+            "/mnt/vela-data",
+        ])
         .status();
     match mounted {
         Ok(status) if status.success() => {

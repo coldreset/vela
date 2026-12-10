@@ -1872,7 +1872,16 @@ pub fn run() {
                 }
                 InputEvent::Tap(x, y) => {
                     if has("--touch-debug") {
-                        eprintln!("vela: touch tap {x:.1},{y:.1}");
+                        // Which page and which panel the tap landed in: a tap
+                        // that opens the wrong panel is otherwise invisible.
+                        eprintln!(
+                            "vela: touch tap {x:.1},{y:.1} · page={:?} · backup={} fbe={} fsck={} storage={}",
+                            app.page,
+                            app.st.show_backup,
+                            app.st.show_fbe,
+                            app.st.show_fsck,
+                            app.st.show_storage
+                        );
                         let note = format!("tap {x:.0},{y:.0}");
                         app.notify(note.clone(), note, Level::Info);
                     }

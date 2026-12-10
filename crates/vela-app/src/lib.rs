@@ -1777,6 +1777,11 @@ impl App {
                     return;
                 }
                 if *i == 0 {
+                    // One panel at a time: a leftover FBE view would otherwise
+                    // be drawn on top of the backup panel the user just opened.
+                    self.st.show_fbe = false;
+                    self.st.show_fsck = false;
+                    self.st.show_storage = false;
                     self.st.show_backup = true;
                     self.st.backup_restore = false;
                     self.st.backup_page = 0;
@@ -1790,6 +1795,9 @@ impl App {
                 }
                 if *i == 4 {
                     // 解密是真做过的，面板只负责把每一步的结果摆出来，不假装能重试。
+                    self.st.show_backup = false;
+                    self.st.show_fsck = false;
+                    self.st.show_storage = false;
                     self.st.show_fbe = true;
                     self.st.focus = usize::MAX;
                     return;

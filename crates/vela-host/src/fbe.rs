@@ -241,6 +241,25 @@ pub fn mount_target() -> &'static str {
     }
 }
 
+/// The mount target whose device is our own mapping, if any.
+///
+/// A previous run leaves both a mount and a mapper device behind; creating the
+/// device again while it is still mounted fails with `EBUSY`, so the mount has
+/// to go first. Only a mount of `vela_data` is touched — `/data` mounted from
+/// the real device is somebody else's business.
+fn our_mount(mounts: &str) -> Option<String> {
+    mounts.lines().find_map(|line| {
+        let mut fields = line.split_whitespace();
+        let device = fields.next()?;
+        let target = fields.next()?;
+        if device.rsplit('/').next() == Some(MAPPED) {
+            Some(target.to_string())
+        } else {
+            None
+        }
+    })
+}
+
 /// True when a decrypted view is already up.
 pub fn mounted() -> bool {
     is_mount_point(MOUNT_POINT) || is_mount_point(SPARE_MOUNT_POINT)
@@ -329,7 +348,14 @@ mod phone {
         report.sectors = (bytes / 512) & !7u64;
         report.device = Some(device.to_string());
 
-        // Leave nothing behind that a previous run left, then build ours.
+        // Leave nothing behind that a previous run left, then build ours. The
+        // mount goes first: a mapper device that is still mounted cannot be
+        // created again (`EBUSY`).
+        if let Ok(mounts) = std::fs::read_to_string("/proc/mounts") {
+            if let Some(target) = our_mount(&mounts) {
+                let _ = std::process::Command::new("umount").arg(target).status();
+            }
+        }
         let _ = dm::remove(MAPPED);
         dm::create(MAPPED).map_err(|why| Failure::Map(why.zh()))?;
         if let Err(why) =
@@ -486,5 +512,24 @@ mod tests {
     #[test]
     fn a_host_says_it_is_not_a_phone() {
         assert_eq!(open_data(Stage::Unseal).unwrap_err(), Failure::NotAPhone);
+    }
+
+    #[test]
+    fn a_leftover_view_is_found_by_its_device_not_by_its_path() {
+        let mounts = "\
+devtmpfs /dev devtmpfs rw 0 0
+/dev/block/mapper/vela_data /mnt/vela-data f2fs ro,norecovery 0 0
+/dev/block/dm-33 /data f2fs rw 0 0
+";
+        assert_eq!(our_mount(mounts).as_deref(), Some("/mnt/vela-data"));
+    }
+
+    #[test]
+    fn the_real_data_mount_is_never_taken_for_ours() {
+        let mounts = "\
+/dev/block/dm-33 /data f2fs rw 0 0
+/dev/block/dm-34 /data_mirror ext4 rw 0 0
+";
+        assert_eq!(our_mount(mounts), None);
     }
 }

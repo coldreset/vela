@@ -39,6 +39,8 @@ TWRP 这套环境是 permissive 所以能过；enforcing 下会拿不到网卡�
 - 内核有 `CONFIG_DM_DEFAULT_KEY=y`、`CONFIG_FS_ENCRYPTION=y`、`CONFIG_FS_ENCRYPTION_INLINE_CRYPT=y`；
 - fstab：`fileencryption=aes-256-xts:aes-256-cts:v2+inlinecrypt_optimized+wrappedkey_v0`、`metadata_encryption=aes-256-xts:wrappedkey_v0`。
 
-走不通的路：`twrp decrypt` 依赖 TWRP 自己的 UI/FIFO（我们用 Vela 取代了它），调用会挂住；它的 `prepdecrypt` 阶段还会报 `Unable to mount vendor to temporary folder`，因为它去挂 `by-name/vendor`，而本机 vendor 在 super 里。
+走不通的路（在"Vela 取代了 TWRP UI"这个前提下）：`twrp decrypt` 依赖 TWRP 自己的 UI/FIFO，调用会挂住；它的 `prepdecrypt` 阶段还会报 `Unable to mount vendor to temporary folder`，因为它去挂 `by-name/vendor`，而本机 vendor 在 super 里。
 
-要做的（参考同类项目的做法）：用 keymaster 把 `keymaster_key_blob` 转成临时 key → 解开 `encrypted_key` 得到真正的 master key → 用 `FS_IOC_ADD_ENCRYPTION_KEY` 下发给内核 → 再 `mount /data`。
+**2026-12-10 晚补记**：换成一个认识 keymaster 4.1、支持 `wrappedkey_v0` 与 `dm-default-key` v2 的第三方向 recovery（不替换它的 UI，`fastboot boot` 临时起）之后，metadata 这一层是能解的——日志给出 `Successfully decrypted metadata encrypted data partition with new block device: /dev/block/dm-6`，`/data` 挂成 f2fs，`/data/system` 可读；输一次锁屏密码后 `/data/media/0` 文件名恢复正常。也就是说"recovery 解不开"只对官方 TWRP 3.7.0 / 原厂 Mi Recovery 成立。分层与判据见 [`../fbe-notes.md`](../fbe-notes.md)。
+
+要做的（把这条能力搬进 Vela 自己）：用 keymaster 把 `keymaster_key_blob` 转成临时 key → 解开 `encrypted_key` 得到真正的 master key → 用 `FS_IOC_ADD_ENCRYPTION_KEY` 下发给内核 → 再 `mount /data`；CE 层再用用户凭据经 gatekeeper/weaver 派生。

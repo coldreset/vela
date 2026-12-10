@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="assets/brand/banner.png?v=2" alt="Vela · 帆座" width="100%">
+  <img src="assets/brand/banner.png" alt="Vela · 帆座" width="100%">
 </p>
 
 <h3 align="center">先把设备状态讲清楚，再动写入。</h3>
@@ -13,9 +13,9 @@
 <p align="center">
   <a href="https://github.com/coldreset/vela/actions/workflows/ci.yml"><img src="https://github.com/coldreset/vela/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
   <a href="LICENSE"><img src="https://img.shields.io/github/license/coldreset/vela?color=3BE3A8&label=license" alt="License"></a>
-  <a href="https://github.com/coldreset/vela/blob/main/.github/workflows/ci.yml" title="构建与测试用的工具链：stable，见 ci.yml"><img src="https://img.shields.io/badge/rust-stable-B7410E?logo=rust&logoColor=white" alt="Rust"></a>
-  <a href="https://github.com/coldreset/vela/blob/main/docs/HANDOVER.md" title="平台与约束说明，见交接文档"><img src="https://img.shields.io/badge/platform-Android%20recovery-56C8FF" alt="Platform"></a>
-  <a href="#验证状态" title="哪些在真机上测过、哪些没测，见下表"><img src="https://img.shields.io/badge/%E7%9C%9F%E6%9C%BA%E9%AA%8C%E8%AF%81-%E5%8F%AA%E8%AF%BB%E5%B7%B2%E9%AA%8C%20%C2%B7%20%E5%86%99%E5%85%A5%E6%9C%AA%E9%AA%8C-FFB44D" alt="真机验证"></a>
+  <img src="https://img.shields.io/badge/rust-stable-B7410E?logo=rust&logoColor=white" alt="Rust">
+  <img src="https://img.shields.io/badge/platform-Android%20recovery-56C8FF" alt="Platform">
+  <img src="https://img.shields.io/badge/%E7%9C%9F%E6%9C%BA%E9%AA%8C%E8%AF%81-%E5%8F%AA%E8%AF%BB%E5%B7%B2%E9%AA%8C%20%C2%B7%20%E5%86%99%E5%85%A5%E6%9C%AA%E9%AA%8C-FFB44D" alt="真机验证">
 </p>
 
 <p align="center">
@@ -30,18 +30,18 @@
 ## 长什么样
 
 <p align="center">
-  <img src="assets/preview/home.png?v=2" width="200" alt="系统状态">
-  <img src="assets/preview/install.png?v=2" width="200" alt="安装系统">
-  <img src="assets/preview/transfer.png?v=2" width="200" alt="传输">
+  <img src="assets/preview/home.png" width="200" alt="系统状态">
+  <img src="assets/preview/install.png" width="200" alt="安装系统">
+  <img src="assets/preview/transfer.png" width="200" alt="传输">
 </p>
 <p align="center">
   <sub><b>系统状态</b>　真机读数，不是演示值　　<b>安装系统</b>　先预演，再写　　<b>传输</b>　续传与校验</sub>
 </p>
 
 <p align="center">
-  <img src="assets/preview/triage.png?v=2" width="200" alt="诊断台">
-  <img src="assets/preview/tools.png?v=2" width="200" alt="工具箱">
-  <img src="assets/preview/timeline.png?v=2" width="200" alt="变更记录">
+  <img src="assets/preview/triage.png" width="200" alt="诊断台">
+  <img src="assets/preview/tools.png" width="200" alt="工具箱">
+  <img src="assets/preview/timeline.png" width="200" alt="变更记录">
 </p>
 <p align="center">
   <sub><b>诊断台</b>　只给结论和证据　　<b>工具箱</b>　八个入口，各是一个浮层　　<b>变更记录</b>　写过的都能回滚</sub>
@@ -134,7 +134,7 @@ fastboot boot vela-recovery.img
 | ✅ 已验（真机） | 界面能起来并操作；文件浏览、内核日志、FBE 诊断、分区只读检查、诊断台、变更记录空状态、时区、语言切换、USB 模式切换、只读终端（查看可执行，写入被拒绝） |
 | ⏳ 本轮未复验 | 安装写入、备份与恢复、回滚、配方执行、下载队列——都要往 `/data` 落盘，而测试镜像里 `/data` 是 FBE 加密、recovery 解不开。项目早期在真机上验过写入与恢复（`dtbo_b` 的 4 KiB 与整分区、`boot_b` 的 4 KiB 与 192 MiB），记录在 [`docs/HANDOVER.md`](docs/HANDOVER.md)；之后代码改动很大，本轮没有重新验证 |
 | 🚫 按设计拒绝 | super / 逻辑分区写入（VABC 设备的逻辑分区只以 COW 快照存在） |
-| ⚠️ 依赖环境 | Wi-Fi 需枚举到 wlan*、具备驱动/固件、wpa_supplicant、wpa_cli 与 ip；缺 DHCP 时仍可扫描，但不能完成 IP 连接。配置密码只写 /tmp/vela-wifi（0700/0600），重启清除，不依赖解密 /data |
+| ⚠️ 依赖环境 | Wi-Fi 需要 recovery 里有无线网卡驱动、`wpa_supplicant`、`wpa_cli` 与 DHCP 客户端；没有时无线网络页会列明缺什么并拒绝扫描 |
 
 ## 架构
 
@@ -156,6 +156,7 @@ docs/                交接文档、路线图、网页版界面预览
 
 - [`docs/HANDOVER.md`](docs/HANDOVER.md) — 整体交接：所有功能、真假分级、真机实测、踩过的坑。
 - [`docs/roadmap.md`](docs/roadmap.md) — 路线图与差异化设计。
+- [`docs/fbe-notes.md`](docs/fbe-notes.md) — `/data` 为什么解不开、什么时候能解开：三层钥匙、失败判据、按现象定位卡在哪层。
 - [`docs/index.html`](docs/index.html) — 互动版界面预览（11 页，点得动，HTML 复刻）。
 - [`THIRD_PARTY.md`](THIRD_PARTY.md) — 全部第三方依赖与许可。
 

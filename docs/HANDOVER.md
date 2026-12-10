@@ -1,5 +1,9 @@
 # Vela · 帆座：项目交接文档
 
+> **2026-12-09**：`crates/vela-preview` 与 `crates/vela-film` 已移除。前者留下的输出在
+> [`docs/index.html`](index.html)（画册：中 / 英 / 动效 / 光标 / 标志），下面提到它们的地方是历史记录。
+> 宣传片暂缺，重做时用同一套页面截图 + ffmpeg 合成即可。
+>
 > 浏览器里看界面：[画册](index.html)（真实渲染图）或 [互动版](live/index.html)（能点，数据是样例）。
 > 但它**不是**模拟器：真值仍然只在手机上说，办法是用 `tools/pack-recovery.py` 打包后 `fastboot boot`。
 
@@ -9,10 +13,10 @@
 > 怎么跑、怎么改、以及下一步该做什么。
 
 - 语言 / 许可：Rust · MIT（见 `LICENSE`）
-- Workspace：7 个 crate（以根目录 Cargo.toml 的 workspace members 为准）
-- 当前提交：用 `git rev-parse --short HEAD` 查询；这里不固定记录提交号，避免文档随代码更新而过期
-- 测试：README 中的 202 个测试是 `vela-core` / `vela-ui` / `vela-app` / `vela-host` 的定向测试，不等同于 workspace 全量测试；CI 使用 `cargo test --workspace`
-- 文档：`README.md`（介绍与真机验证边界）、`docs/roadmap.md`（路线）、本文件（交接）
+- 代码量：约 12,500 行 Rust，10 个 crate，32 个提交
+- 当前提交：`af7e67d port: the same renderer runs on the phone (aarch64-musl, no NDK)`
+- 测试：103 个（`cargo test --workspace` 全绿）
+- 文档：`README.md`（介绍）、`docs/roadmap.md`（路线）、本文件（交接）
 
 ---
 
@@ -27,8 +31,8 @@
 | 界面（11 页，中英双语） | ✅ 完成 | 同一份 Rust 代码，能出 PNG、能跑浏览器、能在手机上算出像素 |
 | 交互状态机（焦点、页面、动作、模拟下载/写入） | ✅ 完成 | 键盘/鼠标/音量键共用一套 `Act` |
 | 宿主侧工具（识别包、预演计划、诊断、配方、下载、自更新） | ✅ 完成 | `vela` CLI；定向测试共 202 个全绿 |
-| 写入器（备份 → 写 → 失败回滚） | ✅ 文件/块设备后端 + 落盘备份 | dtbo_b / boot_b 的真机写入与恢复属于历史验证；mars 真实 extents 的多逻辑分区文件写入/回滚已验；整包 OTA 未验证，当前设备复验边界以 README 为准 |
-| 屏幕输出（DRM/KMS） | ✅ 小米 11 Pro 临时启动验证 | README 记录 1440×3200 的帧缓冲实测；该结果不能外推到其他机型，设备兼容性需逐台验证 |
+| 写入器（备份 → 写 → 失败回滚） | ✅ 文件/块设备后端 + 落盘备份 | 真机 dtbo_b / boot_b 物理分区全部验证；mars 真实 extents 的多逻辑分区文件写入/回滚已验；整包 OTA 未验证 |
+| 屏幕输出（DRM/KMS） | ✅ stock + root 域实测 | 1440×3200、88 帧、7 个输入设备、正常交还；已做成 root 模块 |
 | 安装页真实扫描/预演 | ✅ 只读真机验证 | 扫 `/data/vela/in`、识别格式/大小/SHA、按真实设备出计划；执行按钮明确“只读预演 · 不写入” |
 | 打包成可启动镜像（ramdisk） | 🟡 只读分析完成，未继续刷入 | `fastboot boot` 不用改过的 boot ramdisk；`vendor_boot` 只有模块/fstab、没有 init；自定义 PID1 在 GKI 机上等不到 DRM |
 | 真机刷写（fastboot flash） | 🟡 只在非活动槽做过可回滚实验 | dtbo_b / boot_b 写入与恢复通过；自定义 vela5 刷 boot_b 曾 bootloop，已用 stock 备份恢复 |
@@ -67,7 +71,7 @@ vela/
 │  ├─ vela-io        设备边界：BlockDevice / FrameSink trait + 内存实现
 │  ├─ vela-host      宿主能力：设备/包/计划/诊断/配方/下载/自更新
 │  ├─ vela-cli       `vela` 命令（11 个子命令）
-│  └─ vela-drm       真机屏幕：DRM/KMS + evdev 输入（设备权限与 SELinux 行为需按机型验证）
+│  └─ vela-drm       真机屏幕：DRM/KMS + evdev（新，被 SELinux 挡住）
 ├─ assets/
 │  ├─ brand/         README 用的横幅与社交预览图
 │  ├─ preview/       README 里的 11 页截图
@@ -323,7 +327,7 @@ boot 能放下的东西只有原来以为的一半、切槽不是"改 2 个字�
 
 - `--probe`：读 connector/mode/CRTC 并打印（只读，已验证代码路径可跑）
 - `--frame <png>`：申请 dumb buffer → mmap → 画 → 读回 → 存 PNG（验证显存是真的，不接管屏幕）
-- `--run [--seconds N] [--lang zh|en] [--page <id>] [--sheet wifi] [--save-run-frame <png>] [--save-frame-at N]`：保存原 CRTC → `SETCRTC` 接管 → 音量键翻页 → 退出时恢复；`--page` 直接打开 11 页中的某一页，`--sheet` 打开浮层（目前支持 `wifi`），`--save-run-frame` 把第 N 帧（默认 20）存成 PNG，用来在没有截图工具的环境里留证据
+- `--run [--seconds N] [--lang zh|en]`：保存原 CRTC → `SETCRTC` 接管 → 音量键翻页 → 退出时恢复
 
 **现在已打通的是 A 路线（stock + root 域）：**
 
@@ -560,13 +564,10 @@ python tools/pixdiff.py                    # 手机 vs 主机渲染的像素差�
 
 不靠 Android 的 `cmd wifi`（recovery 里多半没有），改成 recovery 自己的做法：
 `vela-host/src/wifi.rs` 负责解析 `wpa_cli scan_results` / `status` / `ip addr` 和生成 `wpa_supplicant.conf`；
-手机侧 probe::wifi_probe 分阶段检查 /sys/class/net/wlan*、wpa_supplicant / wpa_cli、ip 与 DHCP 客户端，
-缺项写进 st.wifi.reason：阶段 1 是接口/驱动/固件枚举，阶段 2 是 supplicant 组件，阶段 3 是网卡启用与
-supplicant 后端启动（保留 nl80211 / wext 的启动错误），阶段 4 是 DHCP 地址获取。
-probe::wifi_start 在工作线程里做扫描 / 连接（准备临时配置 → reconfigure → 等 COMPLETED → DHCP → 读地址）/ 忘记，
-并区分配置、无线关联、DHCP 与 IPv4 读取失败；结果走进程内信箱，界面循环每 120 帧读一次真实状态。
-扫描所需前置条件与 DHCP 分开：只有 DHCP 缺失时仍可扫描以验证无线驱动链路，但连接会在阶段 4 明确失败。配置、控制 socket 目录与已知网络清单现放 /tmp/vela-wifi/：只有确认 /tmp 实际由 tmpfs/ramfs/rootfs 支撑才允许写入；目录权限 0700、凭据文件权限 0600，且 update_config=0 禁止 supplicant 回写凭据，
-写凭据文件时不跟随符号链接。该目录是临时存储，Recovery 重启后网络清单和密码不会保留，不再依赖 /data 解密挂载。
+手机侧 `probe::wifi_probe` 找 `wlan*` 网卡与 `wpa_supplicant` / `wpa_cli` / DHCP 客户端，缺哪一件就把原因写进
+`st.wifi.reason`，界面直接显示"这台 recovery 用不了 Wi-Fi：没有 wpa_supplicant"；
+`probe::wifi_start` 在工作线程里做扫描 / 连接（写配置 → reconfigure → 等 COMPLETED → DHCP → 读地址）/ 忘记，
+结果走进程内信箱，界面循环每 120 帧读一次真实状态。已知网络存在 `/data/vela/wifi/networks.tsv`。
 入口有三处：设置页"无线网络"行、传输页 Wi-Fi 卡、工具页连接行。
 **真机未实测**：之前在这台手机上试 Wi-Fi 是失败的，是否有 supplicant 与 Wi-Fi 固件要等 adb/fastboot 可用后验证。
 
@@ -613,7 +614,7 @@ ramdisk 里没有 `init` / `init.rc`、或已经有 `/vela` 时拒绝并说明�
 
 | 功能 | 现在的状态 | 缺什么 |
 |---|---|---|
-| FBE 解密 | 只读诊断（recovery 解不开 `/data`，这是事实） | 除非走 DSU 访客或用户输入凭据，否则不做 |
+| FBE 解密 | 只读诊断。**"recovery 解不开 `/data`"这句要更正**：解不开的是官方 TWRP 3.7.0 与这台机器的原厂 Mi Recovery，不是所有 recovery。支持 keymaster 4.x + `dm-default-key` v2 + FBE v2 wrappedkey 的构建可以解开（先用 `fastboot boot` 临时起，不写分区），详见 `docs/fbe-notes.md` | 要在 Vela 内部自己做，就得把"认 keymaster 版本 + 解 metadata + 用凭据解 CE"这条链实现一遍；在此之前如实标"只做只读诊断" |
 | 正式 recovery 镜像（B 路线） | 打包工具已就绪并自测通过 | 原厂 recovery 镜像（要手机导出）+ 真机 `fastboot boot` 验证 |
 
 ---

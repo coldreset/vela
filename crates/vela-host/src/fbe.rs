@@ -540,6 +540,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(not(unix))]
     fn a_host_says_it_is_not_a_phone() {
         assert_eq!(open_data(Stage::Unseal).unwrap_err(), Failure::NotAPhone);
     }

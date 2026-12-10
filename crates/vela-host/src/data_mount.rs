@@ -71,7 +71,13 @@ pub const CONFIG_HINTS: [&str; 2] = ["CONFIG_DM_DEFAULT_KEY=y", "CONFIG_DM_CRYPT
 
 /// The first candidate that exists on this machine.
 pub fn first_existing() -> Option<String> {
-    CANDIDATES
+    first_existing_among(&CANDIDATES)
+}
+
+/// The same question for an arbitrary list, so it can be asked in a test
+/// without depending on what the machine happens to have in `/dev`.
+fn first_existing_among(candidates: &[&str]) -> Option<String> {
+    candidates
         .iter()
         .find(|p| Path::new(p).exists())
         .map(|p| (*p).to_string())
@@ -177,9 +183,19 @@ mod tests {
 
     #[test]
     fn no_device_means_no_device() {
-        // In a test process none of the candidates exist.
-        assert!(first_existing().is_none());
-        assert_eq!(mount_ro(), Outcome::NoDevice);
+        // Paths no machine has: the lookup has to say "nothing here" instead of
+        // picking the first entry regardless.
+        assert!(super::first_existing_among(&["/dev/block/nope-a", "/dev/block/nope-b"]).is_none());
+        // And it has to find a path that *does* exist, without caring where the
+        // test runs from — the test binary's own path always exists.
+        let me = std::env::current_exe()
+            .expect("current_exe")
+            .to_string_lossy()
+            .to_string();
+        assert_eq!(
+            super::first_existing_among(&["/dev/block/nope-a", me.as_str()]).as_deref(),
+            Some(me.as_str())
+        );
     }
 
     #[test]

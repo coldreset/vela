@@ -755,7 +755,13 @@ fn findings(dev: &DeviceSpec, slot: &str) -> Vec<TriageCheck> {
     if !problems.is_empty() && !passed.is_empty() {
         let names = passed
             .iter()
-            .map(|code| if *code == "super_space" { "super" } else { *code })
+            .map(|code| {
+                if *code == "super_space" {
+                    "super"
+                } else {
+                    *code
+                }
+            })
             .collect::<Vec<_>>()
             .join(" · ");
         problems.push(TriageCheck {

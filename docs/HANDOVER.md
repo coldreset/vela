@@ -695,6 +695,7 @@ cargo test --workspace --locked   # 应该 281 个全绿
 
 - 代码：MIT（`LICENSE`，`Copyright (c) 2026 Vela contributors`）。
 - 字体：MiSans（小米，免费商用）与 JetBrains Mono（OFL）——发布时保留 `assets/fonts/` 内的授权说明。
+- 依赖只有通用 crate（tiny-skia / fontdue / png / libc），清单与许可见 `THIRD_PARTY.md`。
 - 真机操作记录：本仓库对那台 Mi 11 Pro 的全部操作都是**只读**（`adb shell getprop/ls/cat/lpdump`），
   唯一写入是 `/data/local/tmp` 下的临时探测脚本，用完即删；没有任何分区被写过。
 
@@ -1099,9 +1100,9 @@ dry run · 没有下载任何字节
 6. **阶段六 · 在路上更新** —— 网络下载（已做：`fetch`）、增量 payload、以及仓库上线后的
    自更新通道（已做：`vela update` + 发布清单）。
 
-## 与其它恢复项目的区别
+## 依赖与实现
 
-代码全部自写：直接依赖只有 `tiny-skia`（渲染）、`fontdue`（字形）和 `libc`（手机侧系统调用），
+直接依赖只有 `tiny-skia`（渲染）、`fontdue`（字形）和 `libc`（手机侧系统调用），
 传递依赖与字体许可见 `THIRD_PARTY.md`。
 
 ## 字体与许可

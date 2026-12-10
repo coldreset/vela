@@ -1593,8 +1593,14 @@ pub fn run() {
                     );
                 } else {
                     app.notify(
-                        "写入失败 · 已回滚，详见 /data/vela/logs/apply.log".to_string(),
-                        "write failed · rolled back, see /data/vela/logs/apply.log".to_string(),
+                        format!(
+                            "写入失败 · 已回滚，详见 {}/apply.log",
+                            probe::logs_dir().display()
+                        ),
+                        format!(
+                            "write failed · rolled back, see {}/apply.log",
+                            probe::logs_dir().display()
+                        ),
                         Level::Err,
                     );
                 }
@@ -1605,8 +1611,14 @@ pub fn run() {
                 if code != 0 {
                     app.clear_dsu_installing();
                     app.notify(
-                        format!("DSU 安装失败（退出码 {code}）· 看 /data/vela/logs/dsu-install.log"),
-                        format!("DSU install failed (exit {code}) · see /data/vela/logs/dsu-install.log"),
+                        format!(
+                            "DSU 安装失败（退出码 {code}）· 看 {}/dsu-install.log",
+                            probe::logs_dir().display()
+                        ),
+                        format!(
+                            "DSU install failed (exit {code}) · see {}/dsu-install.log",
+                            probe::logs_dir().display()
+                        ),
                         Level::Err,
                     );
                 }
@@ -1908,8 +1920,8 @@ pub fn run() {
                     "DSU guest wiped · stock data untouched",
                 ),
                 SystemCmd::DsuInstall(_) => (
-                    "DSU 后台安装已开始 · 看 /data/vela/logs/dsu-install.log",
-                    "background DSU install started · see /data/vela/logs/dsu-install.log",
+                    "DSU 后台安装已开始 · 日志在 /data/vela/logs",
+                    "background DSU install started · log in /data/vela/logs",
                 ),
                 SystemCmd::ApplyPackage(_) => (
                     "写入完成 · 原块已备份到 /data/vela/backup",

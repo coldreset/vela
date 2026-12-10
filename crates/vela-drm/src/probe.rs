@@ -10,9 +10,9 @@ use std::ffi::CString;
 use std::fs;
 use std::io::{Read, Seek, SeekFrom, Write};
 use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
 
 use vela_app::live::Runtime;
@@ -686,23 +686,17 @@ pub fn run_recipe_worker(path: &str) -> Result<(), String> {
     let progress = std::thread::spawn(move || {
         while !progress_stop.load(Ordering::Relaxed) {
             let written = progress_counter.load(Ordering::Relaxed);
-            let _ = fs::write(
-                "/data/vela/logs/apply.progress",
-                format!("{written} {total}\n"),
-            );
+            let _ = fs::write(log_file("apply.progress"), format!("{written} {total}\n"));
             std::thread::sleep(Duration::from_millis(200));
         }
         let written = progress_counter.load(Ordering::Relaxed);
-        let _ = fs::write(
-            "/data/vela/logs/apply.progress",
-            format!("{written} {total}\n"),
-        );
+        let _ = fs::write(log_file("apply.progress"), format!("{written} {total}\n"));
     });
     let result = apply_recipe(path, &dev, Some(Arc::clone(&counter)));
     stop.store(true, Ordering::Relaxed);
     let _ = progress.join();
     let code = if result.is_ok() { "0" } else { "1" };
-    let _ = fs::write("/data/vela/logs/apply.status", format!("{code}\n"));
+    let _ = fs::write(log_file("apply.status"), format!("{code}\n"));
     match result {
         Ok(line) => {
             eprintln!("recipe ok: {line}");
@@ -1221,9 +1215,17 @@ pub fn wifi_take() -> Option<WifiOutcome> {
 /// The download queue is a file: one line per entry, `url\tsha256\tdest`.
 pub const QUEUE_FILE: &str = "/data/vela/queue.tsv";
 
-const FETCH_PROGRESS: &str = "/data/vela/logs/fetch.progress";
-const FETCH_STATUS: &str = "/data/vela/logs/fetch.status";
-const FETCH_STOP: &str = "/data/vela/logs/fetch.stop";
+fn fetch_progress_path() -> PathBuf {
+    log_file("fetch.progress")
+}
+
+fn fetch_status_path() -> PathBuf {
+    log_file("fetch.status")
+}
+
+fn fetch_stop_path() -> PathBuf {
+    log_file("fetch.stop")
+}
 
 struct QueueEntry {
     url: String,
@@ -1372,7 +1374,7 @@ pub fn fetch_command(cmd: vela_app::FetchCmd) -> Result<(), String> {
                 return Err("队列里没有这一项".to_string());
             };
             if fetch_progress().map(|(running, _, _)| running) == Some(index) {
-                fs::write(FETCH_STOP, "1").map_err(|e| format!("write stop: {e}"))?;
+                fs::write(fetch_stop_path(), "1").map_err(|e| format!("write stop: {e}"))?;
             } else {
                 fs::write(marker(&entry.dest, ".paused"), "1")
                     .map_err(|e| format!("write pause: {e}"))?;
@@ -1398,7 +1400,7 @@ pub fn fetch_command(cmd: vela_app::FetchCmd) -> Result<(), String> {
 
 /// `(index, have, total)` while a worker is running; `None` when none is.
 pub fn fetch_progress() -> Option<(usize, u64, u64)> {
-    let text = fs::read_to_string(FETCH_PROGRESS).ok()?;
+    let text = fs::read_to_string(fetch_progress_path()).ok()?;
     let mut parts = text.split_whitespace();
     Some((
         parts.next()?.parse().ok()?,
@@ -1409,8 +1411,8 @@ pub fn fetch_progress() -> Option<(usize, u64, u64)> {
 
 /// `(index, code, message, verified)`, reported once: the file is consumed.
 pub fn fetch_status() -> Option<(usize, i32, String, bool)> {
-    let text = fs::read_to_string(FETCH_STATUS).ok()?;
-    let _ = fs::remove_file(FETCH_STATUS);
+    let text = fs::read_to_string(fetch_status_path()).ok()?;
+    let _ = fs::remove_file(fetch_status_path());
     let mut parts = text.splitn(4, ' ');
     let index = parts.next()?.parse().ok()?;
     let code = parts.next()?.parse().ok()?;
@@ -1456,18 +1458,18 @@ pub fn run_fetch_worker(index: usize) -> Result<(), String> {
     if entry.url.starts_with("https://") && !curl {
         let msg = "这台 recovery 没有 curl，https 不可用；只能用 http 链接".to_string();
         let _ = fs::write(marker(&entry.dest, ".error"), &msg);
-        let _ = fs::write(FETCH_STATUS, format!("{index} 1 {msg} 0\n"));
+        let _ = fs::write(fetch_status_path(), format!("{index} 1 {msg} 0\n"));
         return Err(msg);
     }
 
-    let _ = fs::remove_file(FETCH_STOP);
+    let _ = fs::remove_file(fetch_stop_path());
     let mut progress = |written: u64, total: Option<u64>| {
         let _ = fs::write(
-            FETCH_PROGRESS,
+            fetch_progress_path(),
             format!("{index} {written} {}\n", total.unwrap_or(0)),
         );
     };
-    let mut stop = || fs::metadata(FETCH_STOP).is_ok();
+    let mut stop = || fs::metadata(fetch_stop_path()).is_ok();
     let outcome = if curl {
         vela_host::fetch::fetch_stream(
             &plan,
@@ -1485,13 +1487,13 @@ pub fn run_fetch_worker(index: usize) -> Result<(), String> {
             &mut stop,
         )
     };
-    let _ = fs::remove_file(FETCH_PROGRESS);
-    let _ = fs::remove_file(FETCH_STOP);
+    let _ = fs::remove_file(fetch_progress_path());
+    let _ = fs::remove_file(fetch_stop_path());
 
     match outcome {
         Ok(FetchOutcome::Stopped { .. }) => {
             let _ = fs::write(marker(&entry.dest, ".paused"), "1");
-            let _ = fs::write(FETCH_STATUS, format!("{index} 2 paused 0\n"));
+            let _ = fs::write(fetch_status_path(), format!("{index} 2 paused 0\n"));
             Ok(())
         }
         Ok(FetchOutcome::Verified(Verified::Ok { sha256, .. })) => {
@@ -1500,7 +1502,7 @@ pub fn run_fetch_worker(index: usize) -> Result<(), String> {
             let _ = fs::remove_file(marker(&entry.dest, ".error"));
             let verified = !entry.sha256.is_empty() && entry.sha256.eq_ignore_ascii_case(&sha256);
             let _ = fs::write(
-                FETCH_STATUS,
+                fetch_status_path(),
                 format!("{index} 0 ok {}\n", if verified { 1 } else { 0 }),
             );
             Ok(())
@@ -1517,13 +1519,13 @@ pub fn run_fetch_worker(index: usize) -> Result<(), String> {
             };
             let msg = one_line(&msg);
             let _ = fs::write(marker(&entry.dest, ".error"), &msg);
-            let _ = fs::write(FETCH_STATUS, format!("{index} 1 {msg} 0\n"));
+            let _ = fs::write(fetch_status_path(), format!("{index} 1 {msg} 0\n"));
             Err(msg)
         }
         Err(e) => {
             let msg = one_line(&e.to_string());
             let _ = fs::write(marker(&entry.dest, ".error"), &msg);
-            let _ = fs::write(FETCH_STATUS, format!("{index} 1 {msg} 0\n"));
+            let _ = fs::write(fetch_status_path(), format!("{index} 1 {msg} 0\n"));
             Err(msg)
         }
     }
@@ -1531,15 +1533,14 @@ pub fn run_fetch_worker(index: usize) -> Result<(), String> {
 
 /// Spawn the download worker detached, with output going to fetch.log.
 pub fn spawn_fetch_worker(index: usize) -> Result<(), String> {
-    let logs = Path::new("/data/vela/logs");
-    fs::create_dir_all(logs).map_err(|e| format!("create logs: {e}"))?;
-    let _ = fs::remove_file(FETCH_STATUS);
+    let logs = logs_dir();
+    let _ = fs::remove_file(fetch_status_path());
     let log = fs::OpenOptions::new()
         .create(true)
         .truncate(true)
         .write(true)
         .open(logs.join("fetch.log"))
-        .map_err(|e| format!("open fetch.log: {e}"))?;
+        .map_err(|e| format!("open fetch.log in {}: {e}", logs.display()))?;
     let err = log.try_clone().map_err(|e| e.to_string())?;
     let exe = std::env::current_exe().map_err(|e| format!("current exe: {e}"))?;
     let mut command = if Path::new("/system/bin/setsid").exists() {
@@ -1573,17 +1574,11 @@ pub fn run_apply_worker(path: &str) -> Result<(), String> {
     let progress = std::thread::spawn(move || {
         while !progress_stop.load(Ordering::Relaxed) {
             let written = progress_counter.load(Ordering::Relaxed);
-            let _ = fs::write(
-                "/data/vela/logs/apply.progress",
-                format!("{written} {total}\n"),
-            );
+            let _ = fs::write(log_file("apply.progress"), format!("{written} {total}\n"));
             std::thread::sleep(Duration::from_millis(200));
         }
         let written = progress_counter.load(Ordering::Relaxed);
-        let _ = fs::write(
-            "/data/vela/logs/apply.progress",
-            format!("{written} {total}\n"),
-        );
+        let _ = fs::write(log_file("apply.progress"), format!("{written} {total}\n"));
     });
     let layout = super_layout();
     let result = apply_package(
@@ -1595,7 +1590,7 @@ pub fn run_apply_worker(path: &str) -> Result<(), String> {
     stop.store(true, Ordering::Relaxed);
     let _ = progress.join();
     let code = if result.is_ok() { "0" } else { "1" };
-    let _ = fs::write("/data/vela/logs/apply.status", format!("{code}\n"));
+    let _ = fs::write(log_file("apply.status"), format!("{code}\n"));
     match result {
         Ok(line) => {
             eprintln!("apply ok: {line}");
@@ -1613,17 +1608,45 @@ pub fn spawn_apply_worker(path: &str) -> Result<(), String> {
     spawn_worker("--apply-worker", path)
 }
 
+/// Where the worker's log goes. `/data` is mounted read-only while it is the
+/// decrypted view, so fall back to `/metadata` (mounted ext4) and then to the
+/// ramdisk. The choice is made once per process and reused by every reader, so
+/// `apply.status` is never looked for in a different directory than it was
+/// written to.
+pub fn logs_dir() -> &'static Path {
+    static DIR: OnceLock<PathBuf> = OnceLock::new();
+    DIR.get_or_init(|| {
+        for candidate in ["/data/vela/logs", "/metadata/vela/logs", "/tmp/vela-logs"] {
+            let path = Path::new(candidate);
+            if fs::create_dir_all(path).is_err() {
+                continue;
+            }
+            // create_dir_all succeeds on a read-only mount only when the
+            // directory already exists, so prove a write really lands.
+            let probe = path.join(".probe");
+            let writable = fs::write(&probe, b"ok").is_ok();
+            let _ = fs::remove_file(&probe);
+            if writable {
+                return path.to_path_buf();
+            }
+        }
+        PathBuf::from("/tmp/vela-logs")
+    })
+}
+
+/// One file inside [`logs_dir`].
+fn log_file(name: &str) -> PathBuf {
+    logs_dir().join(name)
+}
+
 fn spawn_worker(flag: &str, path: &str) -> Result<(), String> {
-    let logs = Path::new("/data/vela/logs");
-    fs::create_dir_all(logs).map_err(|e| format!("create logs: {e}"))?;
-    let _ = fs::remove_file(logs.join("apply.status"));
-    let _ = fs::remove_file(logs.join("apply.progress"));
+    let logs = logs_dir();
     let log = fs::OpenOptions::new()
         .create(true)
         .truncate(true)
         .write(true)
         .open(logs.join("apply.log"))
-        .map_err(|e| format!("open apply.log: {e}"))?;
+        .map_err(|e| format!("open apply.log in {}: {e}", logs.display()))?;
     let err = log.try_clone().map_err(|e| e.to_string())?;
     let exe = std::env::current_exe().map_err(|e| format!("current exe: {e}"))?;
     let mut command = if Path::new("/system/bin/setsid").exists() {
@@ -1645,13 +1668,13 @@ fn spawn_worker(flag: &str, path: &str) -> Result<(), String> {
 }
 
 pub fn apply_status() -> Option<i32> {
-    fs::read_to_string("/data/vela/logs/apply.status")
+    fs::read_to_string(log_file("apply.status"))
         .ok()
         .and_then(|text| text.trim().parse().ok())
 }
 
 pub fn apply_progress() -> Option<(u64, u64)> {
-    let text = fs::read_to_string("/data/vela/logs/apply.progress").ok()?;
+    let text = fs::read_to_string(log_file("apply.progress")).ok()?;
     let mut parts = text.split_whitespace();
     let written = parts.next()?.parse().ok()?;
     let total = parts.next()?.parse().ok()?;
@@ -1659,7 +1682,7 @@ pub fn apply_progress() -> Option<(u64, u64)> {
 }
 
 pub fn dsu_install_code() -> Option<i32> {
-    fs::read_to_string("/data/vela/logs/dsu-install.status")
+    fs::read_to_string(log_file("dsu-install.status"))
         .ok()
         .and_then(|text| text.trim().parse().ok())
 }
@@ -2334,10 +2357,9 @@ fn install_dsu(path: &str) -> Result<(), String> {
         ));
     }
 
-    let log_dir = "/data/vela/logs";
-    fs::create_dir_all(log_dir).map_err(|e| format!("create {log_dir}: {e}"))?;
-    let _ = fs::remove_file(format!("{log_dir}/dsu-install.status"));
-    let _ = fs::remove_file(format!("{log_dir}/dsu-install.log"));
+    let log_dir = logs_dir();
+    let _ = fs::remove_file(log_dir.join("dsu-install.status"));
+    let _ = fs::remove_file(log_dir.join("dsu-install.log"));
     DSU_RAW.store(raw_size, Ordering::Relaxed);
     DSU_NOTED.store(false, Ordering::Relaxed);
     let quote = |s: &str| format!("'{}'", s.replace('\'', "'\\''"));
@@ -2349,7 +2371,11 @@ fn install_dsu(path: &str) -> Result<(), String> {
     let script = format!(
         "{} | /system/bin/gsi_tool install --no-reboot --gsi-size {} --userdata-size {} \
          > {}/dsu-install.log 2>&1; echo $? > {}/dsu-install.status",
-        feed, raw_size, USERDATA, log_dir, log_dir
+        feed,
+        raw_size,
+        USERDATA,
+        log_dir.display(),
+        log_dir.display()
     );
     let mut command = if Path::new("/system/bin/setsid").exists() {
         let mut command = std::process::Command::new("/system/bin/setsid");
@@ -2683,11 +2709,10 @@ fn note_time(tz: Option<&str>) {
         .ok()
         .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())
         .unwrap_or_default();
-    let _ = fs::create_dir_all("/data/vela/logs");
     if let Ok(mut file) = fs::OpenOptions::new()
         .create(true)
         .append(true)
-        .open("/data/vela/logs/time-probe.log")
+        .open(log_file("time-probe.log"))
     {
         use std::io::Write;
         let _ = writeln!(file, "tz={tz:?} local={local} utc={utc}");
@@ -3192,6 +3217,15 @@ mod wifi_recovery_tests {
 
     fn test_dir(label: &str) -> std::path::PathBuf {
         std::env::temp_dir().join(format!("vela-wifi-test-{}-{label}", std::process::id()))
+    }
+
+    /// The worker and every reader must agree on one directory; a mismatch
+    /// shows up as "no status file" rather than as an error.
+    #[test]
+    fn the_log_file_lands_inside_the_chosen_directory() {
+        let path = log_file("apply.log");
+        assert_eq!(path.parent(), Some(logs_dir()));
+        assert_eq!(path.file_name().unwrap(), "apply.log");
     }
 
     #[test]

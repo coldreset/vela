@@ -6,7 +6,7 @@
 #
 # 用法：
 #   tools/render-previews.sh                 # 用默认路径的二进制和中文字体
-#   tools/render-previews.sh -s SERIAL     # 多台设备时指定序列号
+#   tools/render-previews.sh -s SERIAL    # 多台设备时指定序列号
 #   VELA_BIN=/tmp/vela-drm tools/render-previews.sh
 #
 # 它做的事：推二进制与四个字体到 /data/local/tmp → 逐页画进帧缓冲再读回成 PNG

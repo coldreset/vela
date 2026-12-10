@@ -12,13 +12,13 @@ use crate::{icons, Weight};
 pub fn hits(st: &State, _lang: Lang) -> Vec<Hit> {
     let note = if st.apply_target.is_some() {
         Txt::new(
-            "apply.log 已保存到 /data/vela/logs",
-            "apply.log saved to /data/vela/logs",
+            "apply.log 记在 /data/vela/logs（只读时退到 /metadata/vela/logs）",
+            "apply.log goes to /data/vela/logs, or /metadata/vela/logs when read-only",
         )
     } else {
         Txt::new(
-            "install.log 已保存到 /data/vela/logs",
-            "install.log saved to /data/vela/logs",
+            "install.log 记在 /data/vela/logs（只读时退到 /metadata/vela/logs）",
+            "install.log goes to /data/vela/logs, or /metadata/vela/logs when read-only",
         )
     };
     let v = vec![Hit::new(

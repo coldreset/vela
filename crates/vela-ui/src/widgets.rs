@@ -445,7 +445,30 @@ pub const NAV_ITEMS: [(Icon, &str, &str); 5] = [
     (Icon::Settings, "设置", "Settings"),
 ];
 
-/// Short-lived feedback pill, centred just above the nav bar.
+/// Break `text` into lines no wider than `max_w`. Chinese has no spaces, so
+/// this breaks per character; a very long single word still breaks the same way.
+fn wrap_text(c: &Canvas, text: &str, max_w: f32, size: f32) -> Vec<String> {
+    let mut lines: Vec<String> = Vec::new();
+    let mut cur = String::new();
+    for ch in text.chars() {
+        let mut probe = cur.clone();
+        probe.push(ch);
+        if c.text_width(&probe, size, crate::Weight::Medium, 0.1) > max_w && !cur.is_empty() {
+            lines.push(std::mem::take(&mut cur));
+            cur.push(ch);
+        } else {
+            cur = probe;
+        }
+    }
+    if !cur.is_empty() {
+        lines.push(cur);
+    }
+    lines
+}
+
+/// Short-lived feedback pill, centred just above the nav bar. Long messages
+/// wrap instead of running past the right edge: an error the reader cannot
+/// finish is the same as no error.
 pub fn toast(c: &mut Canvas, text: &str, level: Level) {
     if text.is_empty() {
         return;
@@ -456,10 +479,28 @@ pub fn toast(c: &mut Canvas, text: &str, level: Level) {
         Level::Err => RED,
         _ => TEXT_MUTED,
     };
+    const SIZE: f32 = 11.0;
+    const MAX_LINES: usize = 4;
     // centred and inset, so a toast never lines up with a full-width button
-    let tw = c.text_width(text, 11.0, crate::Weight::Medium, 0.1);
+    let limit = c.width() - MARGIN * 2.0 - 60.0;
+    let mut lines = wrap_text(c, text, limit, SIZE);
+    if lines.len() > MAX_LINES {
+        lines.truncate(MAX_LINES);
+        if let Some(last) = lines.last_mut() {
+            last.pop();
+            last.push('…');
+        }
+    }
+    if lines.is_empty() {
+        return;
+    }
+    let tw = lines
+        .iter()
+        .map(|line| c.text_width(line, SIZE, crate::Weight::Medium, 0.1))
+        .fold(0.0_f32, f32::max);
     let w = (tw + 38.0).min(c.width() - MARGIN * 2.0 - 28.0);
-    let h = 30.0;
+    let lh = 17.0;
+    let h = 22.0 + lh * lines.len() as f32;
     let x = (c.width() - w) * 0.5;
     let y = c.height() - NAV_GAP - NAV_H - 8.0 - h;
 
@@ -468,21 +509,23 @@ pub fn toast(c: &mut Canvas, text: &str, level: Level) {
         y + 3.0,
         w,
         h,
-        h * 0.5,
+        h.min(30.0) * 0.5,
         Rgba::rgb(0, 0, 0).fade(0.32),
     );
-    c.rounded(x, y, w, h, h * 0.5, SURFACE_HI);
-    c.rounded_stroke(x, y, w, h, h * 0.5, 1.0, color.fade(0.45));
-    c.circle(x + 13.0, y + h * 0.5, 2.4, color);
-    c.text(
-        text,
-        x + 21.0,
-        y + h * 0.5 + 3.8,
-        11.0,
-        crate::Weight::Medium,
-        color,
-        0.1,
-    );
+    c.rounded(x, y, w, h, h.min(30.0) * 0.5, SURFACE_HI);
+    c.rounded_stroke(x, y, w, h, h.min(30.0) * 0.5, 1.0, color.fade(0.45));
+    c.circle(x + 13.0, y + 15.5, 2.4, color);
+    for (i, line) in lines.iter().enumerate() {
+        c.text(
+            line,
+            x + 21.0,
+            y + 19.0 + i as f32 * lh,
+            SIZE,
+            crate::Weight::Medium,
+            color,
+            0.1,
+        );
+    }
 }
 
 /// Floating bottom navigation. `active` indexes [`NAV_ITEMS`]; `usize::MAX`

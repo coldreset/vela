@@ -62,3 +62,12 @@ jobs:
       - run: cargo fmt --all -- --check
 
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
+
+  hygiene:
+    name: privacy lint
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: no personal data, no "we did not copy X" claims
+        run: python3 tools/privacy-lint.py

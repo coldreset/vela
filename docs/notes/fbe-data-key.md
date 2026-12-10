@@ -92,4 +92,18 @@ resume
 | `crates/vela-host/src/km41.rs` | 找服务、`decrypt_with_keystore`、`export_key`、错误码 |
 | `crates/vela-host/src/keymaster.rs` | 密钥目录、appId 推导、软件 GCM 解封（`stretching=none` 那一路） |
 | `crates/vela-host/src/dm.rs` | `create`/`load`/`resume`/`remove`、`ensure_node`、逻辑块大小 |
-| `crates/vela-cli` 的 `fbe-key` | 串起来：无参只报目录；`open` 到 68 字节材料；`map` 建映射、验魔数、只读挂载 |
+| `crates/vela-host/src/fbe.rs` | 把上面整条链收进一个函数 `open_data(stage)`，命令行与 recovery 共用；挂载点自动避让（`/data` 已是挂载点就挂 `/mnt/vela-data`） |
+| `crates/vela-cli` 的 `fbe-key` | 命令行的薄封装：`unseal` 只到明文 blob，`open` 到 68 字节材料，`map`（默认）建映射、验魔数、只读挂载 |
+| `crates/vela-drm` | recovery 启动时先跑 `map` 阶段，结果写进界面状态；`--open-data` 是同一份库的单跑探针 |
+
+## 8. 界面上怎么看
+
+recovery 起来时先跑一遍 `map` 阶段（不阻塞界面），结论进「工具」页第五张磁贴：
+
+| 磁贴状态 | 含义 |
+| --- | --- |
+| 还没试过解锁 | 这一轮没跑解密（或不是手机环境） |
+| 卡住了：<哪一层> | 失败发生在解封、导出、建映射、验魔数、挂载中的某一层，面板里逐条列到那一步为止 |
+| 已解密，只读挂载 | 逐条显示目录、appId、密钥长度、内核材料长度、设备与扇区数、魔数、挂载点 |
+
+面板只陈述这一轮**做到哪一步**，不提供"重试"——解密的开销在 keymaster 调用，重复跑没有意义。

@@ -1454,137 +1454,28 @@ fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|byte| format!("{byte:02x}")).collect()
 }
 
-/// 在文件的某个偏移读一段字节，用来验文件系统魔数。
-#[cfg(unix)]
-fn read_at(path: &str, offset: u64, len: usize) -> std::io::Result<Vec<u8>> {
-    use std::io::{Read, Seek, SeekFrom};
-
-    let mut file = std::fs::File::open(path)?;
-    file.seek(SeekFrom::Start(offset))?;
-    let mut buffer = vec![0u8; len];
-    file.read_exact(&mut buffer)?;
-    Ok(buffer)
-}
-
-/// 从密钥目录解出 `/data` 的卷密钥：`begin` 拿操作句柄，`update` 送密文，`finish` 收尾，
-/// 再用 `exportKey` 换成内核要的密钥材料，交给 dm-default-key 建映射。
+/// 解出 `/data` 的卷密钥并（可选）建只读映射。
+///
+/// 链路本身在 `vela_host::fbe`，recovery 启动时用的是同一份代码；这里只负责
+/// 把每一步的尺寸与字节打出来，方便和 `vold` 的日志逐项对照。
 #[cfg(unix)]
 fn cmd_fbe_key() -> Result<ExitCode, String> {
-    use vela_host::dm;
-    use vela_host::{keymaster, km41};
-
-    /// The dm device the mapped view of `/data` lives on.
-    const MAPPED: &str = "vela_data";
-
     let asked = std::env::args()
         .skip(1)
         .find(|arg| !arg.starts_with('-') && arg != "fbe-key")
         .unwrap_or_default();
-    let dir = std::path::PathBuf::from(keymaster::METADATA_KEY_DIR);
-    let keys = keymaster::read_key_dir(&dir).map_err(|why| why.zh())?;
-    println!(
-        "目录 {}，版本 {}，stretching {}",
-        dir.display(),
-        keys.version,
-        keys.stretching
-    );
-    println!(
-        "secdiscardable {} 字节，encrypted_key {} 字节",
-        keys.secdiscardable.len(),
-        keys.encrypted_key.len()
-    );
-    let blob = keys
-        .keymaster_key_blob
-        .as_deref()
-        .ok_or("密钥目录里没有 keymaster_key_blob")?;
-    println!("keymaster_key_blob {} 字节", blob.len());
-    let app =
-        keymaster::app_id(&keys.secdiscardable, &keys.stretching, &[]).map_err(|why| why.zh())?;
-    println!("appId {} 字节", app.len());
-
-    if asked != "open" && asked != "map" {
-        return Ok(ExitCode::SUCCESS);
+    let stage = vela_host::fbe::Stage::parse(&asked)
+        .ok_or_else(|| format!("不认识的阶段：{asked}（可用 open / map）"))?;
+    let report = vela_host::fbe::open_data(stage).map_err(|why| why.zh())?;
+    for line in report.lines() {
+        println!("{line}");
     }
-
-    let handle = km41::service()?;
-    let plain = km41::decrypt_with_keystore(handle, blob, &app, &keys.encrypted_key)?;
-    // 整段打出来：这段明文是 TEE 封好的 blob，离开本机就没用，但字节本身要能逐位核对。
-    println!(
-        "encrypted_key 解封得到 {} 字节：{}",
-        plain.len(),
-        hex(&plain)
-    );
-    let material = km41::export_key(handle, &plain, &[], &[])?;
-    // 这份材料是 TEE 封好的 wrapped key，内核连同尾部一起交给密钥管理单元；
-    // 少一个字节密钥槽就装不进去，所以只能整段交出去，不能截断。
-    if material.len() < 64 {
-        return Err(format!("密钥材料只有 {} 字节，太短", material.len()));
+    // 这两段密文离开本机就没用，但字节本身要能逐位核对，所以整段打出来。
+    if !report.sealed.is_empty() {
+        println!("卷密钥 blob：{}", hex(&report.sealed));
     }
-    println!("密钥材料 {} 字节：{}", material.len(), hex(&material));
-    if asked == "open" {
-        return Ok(ExitCode::SUCCESS);
-    }
-
-    let device = [
-        "/dev/block/by-name/userdata",
-        "/dev/block/bootdevice/by-name/userdata",
-    ]
-    .into_iter()
-    .find(|path| std::path::Path::new(path).exists())
-    .ok_or("找不到 userdata 块设备")?;
-    let bytes = dm::device_bytes(device).map_err(|why| format!("读设备大小失败：{why}"))?;
-    let sectors = (bytes / 512) & !7u64;
-    println!("{device} {bytes} 字节，{sectors} 扇区");
-
-    // 先建空的 dm 设备，再装上装载目标，最后激活。
-    let _ = dm::remove(MAPPED); // 上一次跑剩下的，先清掉
-    dm::create(MAPPED).map_err(|why| format!("建 {MAPPED} 失败：{}", why.zh()))?;
-    if let Err(why) = dm::load_wrapped_default_key(MAPPED, sectors, device, &hex(&material)) {
-        let _ = dm::remove(MAPPED);
-        return Err(format!("装载 default-key 表失败：{}", why.zh()));
-    }
-    if let Err(why) = dm::resume(MAPPED) {
-        let _ = dm::remove(MAPPED);
-        return Err(format!("激活 {MAPPED} 失败：{}", why.zh()));
-    }
-    println!("{MAPPED} 已激活");
-
-    let node = dm::ensure_node(MAPPED).map_err(|why| format!("建 /dev 节点失败：{why}"))?;
-    // 整块 4 KiB 读：inline crypto 按 4 KiB 单位解密，只读 4 字节内核会回 EIO。
-    let first = read_at(&node, 0, 4096).map_err(|why| format!("读 {node} 失败：{why}"))?;
-    let head = &first[1024..1028];
-    println!("偏移 1024 的 4 字节：{}", hex(head));
-    if head != [0x10, 0x20, 0xf5, 0xf2] {
-        println!("不是 f2fs —— 密钥材料或参数不对");
-        return Ok(ExitCode::FAILURE);
-    }
-    println!("f2fs 魔数对上了");
-
-    let _ = std::fs::create_dir_all("/mnt/vela-data");
-    let mounted = std::process::Command::new("mount")
-        .args([
-            "-t",
-            "f2fs",
-            "-o",
-            "ro,norecovery",
-            node.as_str(),
-            "/mnt/vela-data",
-        ])
-        .status();
-    match mounted {
-        Ok(status) if status.success() => {
-            println!("已只读挂载到 /mnt/vela-data");
-            if let Ok(entries) = std::fs::read_dir("/mnt/vela-data") {
-                let names: Vec<String> = entries
-                    .filter_map(|entry| entry.ok())
-                    .map(|entry| entry.file_name().to_string_lossy().to_string())
-                    .take(12)
-                    .collect();
-                println!("{}", names.join("  "));
-            }
-        }
-        Ok(status) => println!("mount 退出码 {status}"),
-        Err(why) => println!("起不来 mount：{why}"),
+    if !report.material.is_empty() {
+        println!("内核材料：{}", hex(&report.material));
     }
     Ok(ExitCode::SUCCESS)
 }

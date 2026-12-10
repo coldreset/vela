@@ -127,14 +127,15 @@ fastboot boot vela-recovery.img
 ## 验证状态
 
 开发机是 **Xiaomi 11 Pro**（`mars`，2 槽，VABC，AVB 关，FBE 开）。
-2026-12-09 用 `fastboot boot` 启动打包镜像实测。
+2026-12-09 用 `fastboot boot` 启动打包镜像实测；2026-12-10 在同一台机器上打通 `/data` 解密（Android 侧实测，非 recovery）。
 
 | | 内容 |
 |---|---|
-| ✅ 已验（真机） | 界面能起来并操作；文件浏览、内核日志、FBE 诊断、分区只读检查、诊断台、变更记录空状态、时区、语言切换、USB 模式切换、只读终端（查看可执行，写入被拒绝） |
-| ⏳ 本轮未复验 | 安装写入、备份与恢复、回滚、配方执行、下载队列——都要往 `/data` 落盘，而测试镜像里 `/data` 是 FBE 加密、recovery 解不开。项目早期在真机上验过写入与恢复（`dtbo_b` 的 4 KiB 与整分区、`boot_b` 的 4 KiB 与 192 MiB），记录在 [`docs/HANDOVER.md`](docs/HANDOVER.md)；之后代码改动很大，本轮没有重新验证 |
+| ✅ 已验（真机） | 界面能起来并操作；文件浏览、内核日志、分区只读检查、诊断台、变更记录空状态、时区、语言切换、USB 模式切换、只读终端（查看可执行，写入被拒绝） |
+| ✅ 已验（真机，/data 解密） | 从 `/metadata` 的五个文件走到 `/dev/block/mapper` 上一个可读 f2fs：推导 appId → keymaster `begin`/`update`/`finish` 拿到存储密钥 blob → `exportKey` 拿 68 字节内核材料 → `dm-default-key` 建映射 → 验偏移 1024 的 f2fs 魔数 → 只读挂载后列出真实目录。机制见 [`docs/notes/fbe-data-key.md`](docs/notes/fbe-data-key.md) |
+| ⏳ 本轮未复验 | 安装写入、备份与恢复、回滚、配方执行、下载队列——都要往 `/data` 落盘。解密已通，但"recovery 里把这块 f2fs 挂到 `/data`"还没在同一轮开机里走完（Android 运行时 `/data` 已挂载，测试时挂的是 `/mnt/vela-data`）。项目早期在真机上验过写入与恢复（`dtbo_b` 的 4 KiB 与整分区、`boot_b` 的 4 KiB 与 192 MiB），记录在 [`docs/HANDOVER.md`](docs/HANDOVER.md)；之后代码改动很大，本轮没有重新验证 |
 | 🚫 按设计拒绝 | super / 逻辑分区写入（VABC 设备的逻辑分区只以 COW 快照存在） |
-| ⚠️ 依赖环境 | Wi-Fi 需要 recovery 里有无线网卡驱动、`wpa_supplicant`、`wpa_cli` 与 DHCP 客户端；没有时无线网络页会列明缺什么并拒绝扫描 |
+| ⚠️ 依赖环境 | Wi-Fi 需要 recovery 里有无线网卡驱动、`wpa_supplicant`、`wpa_cli` 与 DHCP 客户端；没有时无线网络页会列明缺什么并拒绝扫描。`/data` 解密需要这台机器的 keymaster 服务在跑、`/metadata` 可读 |
 
 ## 架构
 
@@ -156,7 +157,9 @@ docs/                交接文档、路线图、网页版界面预览
 
 - [`docs/HANDOVER.md`](docs/HANDOVER.md) — 整体交接：所有功能、真假分级、真机实测、踩过的坑。
 - [`docs/roadmap.md`](docs/roadmap.md) — 路线图与差异化设计。
-- [`docs/fbe-notes.md`](docs/fbe-notes.md) — `/data` 为什么解不开、什么时候能解开：三层钥匙、失败判据、按现象定位卡在哪层。
+- [`docs/fbe-notes.md`](docs/fbe-notes.md) — `/data` 上有哪三层钥匙、失败判据、按现象定位卡在哪层。
+- [`docs/notes/fbe-data-key.md`](docs/notes/fbe-data-key.md) — 真机验证过的那条解密链：五个密钥文件、appId 推导、keymaster 三步调用、`dm-default-key` 三个 feature、界面怎么显示结果。
+- [`docs/notes/hidl-wire.md`](docs/notes/hidl-wire.md) — HIDL over hwbinder 的线格式：令牌、对象表、`hidl_vec`/`hidl_string`、`KeyParameter`、事务码。
 - [`docs/index.html`](docs/index.html) — 互动版界面预览（11 页，点得动，HTML 复刻）。
 - [`THIRD_PARTY.md`](THIRD_PARTY.md) — 全部第三方依赖与许可。
 

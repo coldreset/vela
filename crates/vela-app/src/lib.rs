@@ -1709,22 +1709,9 @@ impl App {
                     return;
                 }
                 if *i == 4 {
-                    let ok = !self.st.fbe || self.st.data_mounted;
-                    let (zh, en) = if !self.st.fbe {
-                        ("未启用 FBE".to_string(), "FBE is not enabled".to_string())
-                    } else if self.st.data_mounted {
-                        (
-                            "FBE 已启用 · /data 已解密".to_string(),
-                            "FBE enabled · /data is decrypted".to_string(),
-                        )
-                    } else {
-                        (
-                            "FBE 已启用 · /data 未解密，本 recovery 无法解锁".to_string(),
-                            "FBE enabled · /data is not decrypted; this recovery cannot unlock it"
-                                .to_string(),
-                        )
-                    };
-                    self.toast_s(zh, en, if ok { Level::Ok } else { Level::Warn });
+                    // 解密是真做过的，面板只负责把每一步的结果摆出来，不假装能重试。
+                    self.st.show_fbe = true;
+                    self.st.focus = usize::MAX;
                     return;
                 }
                 if self.st.tools.get(*i).is_some() {
@@ -1960,6 +1947,10 @@ impl App {
                     return;
                 }
                 self.start_fsck(true);
+            }
+            Act::CloseFbe => {
+                self.st.show_fbe = false;
+                self.st.focus = usize::MAX;
             }
             Act::CloseFsck => {
                 self.st.show_fsck = false;
@@ -2591,14 +2582,21 @@ mod tests {
         assert!(app.take_backup_scan());
         app.st.show_backup = false;
 
-        // FBE is enabled on the fixture and /data is not mounted here
+        // the FBE tile opens the unlock report instead of a one-line toast
         app.tap(100.0, 400.0);
-        assert!(app
-            .st
-            .toast
-            .as_ref()
-            .map(|t| t.text.contains("未解密"))
-            .unwrap_or(false));
+        assert!(app.st.show_fbe);
+        assert!(app.st.fbe_lines.is_empty());
+        app.activate(&Act::CloseFbe);
+        assert!(!app.st.show_fbe);
+
+        // with a report in hand the overlay lists the steps, and closing it
+        // leaves the page where it was
+        app.st.fbe_lines = vec!["a".into(), "b".into()];
+        app.st.data_mounted = true;
+        app.tap(100.0, 400.0);
+        assert!(app.st.show_fbe);
+        app.activate(&Act::CloseFbe);
+        assert!(!app.st.show_fbe);
 
         // the USB tile now opens the connection overlay and asks for a scan
         app.st.usb_config = "adb".into();

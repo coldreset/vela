@@ -480,6 +480,10 @@ pub struct State {
     pub files_error: Option<String>,
     /// Whether /data is actually decrypted and mounted in this recovery.
     pub data_mounted: bool,
+    /// Lines from the `/data` unlock attempt, in the order the chain ran.
+    pub fbe_lines: Vec<String>,
+    /// Why the unlock stopped early, when it did.
+    pub fbe_error: Option<String>,
     /// Terminal overlay opened from Tools.
     pub show_terminal: bool,
     /// Terminal output, oldest first.
@@ -508,6 +512,9 @@ pub struct State {
     /// Exit code of the last run, once one has finished.
     pub fsck_exit: Option<i32>,
     pub fsck_error: Option<String>,
+
+    /// `/data` unlock overlay opened from Tools.
+    pub show_fbe: bool,
 
     /// Backup / restore overlay opened from Tools.
     pub show_backup: bool,
@@ -919,6 +926,8 @@ impl State {
             files: Vec::new(),
             files_error: None,
             data_mounted: false,
+            fbe_lines: Vec::new(),
+            fbe_error: None,
             show_terminal: false,
             term_lines: Vec::new(),
             term_input: String::new(),
@@ -934,6 +943,7 @@ impl State {
             fsck_lines: Vec::new(),
             fsck_exit: None,
             fsck_error: None,
+            show_fbe: false,
             show_backup: false,
             backup_restore: false,
             backup_parts: Vec::new(),

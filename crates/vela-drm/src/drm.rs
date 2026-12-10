@@ -998,6 +998,24 @@ pub fn run() {
         return;
     }
 
+    // 只读地把 /data 解开并把每一步打印出来：recovery 启动时走的是同一份代码。
+    if has("--open-data") {
+        match vela_host::fbe::open_data(vela_host::fbe::Stage::Map) {
+            Ok(report) => {
+                for line in report.lines() {
+                    println!("{line}");
+                }
+                println!("卷密钥 blob {} 字节", report.sealed.len());
+                println!("内核材料 {} 字节", report.material.len());
+            }
+            Err(why) => {
+                println!("{}", why.zh());
+                std::process::exit(1);
+            }
+        }
+        return;
+    }
+
     if has("--apply-worker") {
         let Some(path) = value("--apply-worker") else {
             eprintln!("vela: --apply-worker needs an image path");
@@ -1255,6 +1273,14 @@ pub fn run() {
         );
     }
 
+    // 开机第一件事：把 /data 解开。解开之后文件浏览、包扫描、流水才有东西可读；
+    // 解不开也不是错误，是这一页要说清的原因。
+    let unlock = vela_host::fbe::open_data(vela_host::fbe::Stage::Map);
+    match &unlock {
+        Ok(report) => kmsg(&format!("fbe: {}", report.lines().join(" · "))),
+        Err(why) => kmsg(&format!("fbe: {}", why.zh())),
+    }
+
     let mut app = App::with_device(probe::device_spec());
     app.st.fonts_note = fonts.families().into();
     app.lang = lang;
@@ -1266,6 +1292,18 @@ pub fn run() {
     app.load_packages(packages, facts);
     if let Some((name, path)) = probe::find_dsu_candidate(&dir) {
         app.set_dsu_candidate(&name, path);
+    }
+    match &unlock {
+        Ok(report) => {
+            app.st.data_mounted = report.mounted;
+            app.st.fbe_lines = report.lines();
+            app.st.fbe_error = None;
+        }
+        Err(why) => {
+            app.st.data_mounted = false;
+            app.st.fbe_lines.clear();
+            app.st.fbe_error = Some(why.zh());
+        }
     }
     app.apply_runtime(&probe::runtime());
     app.enable_system_commands();

@@ -23,6 +23,7 @@ pub mod data_mount;
 pub mod device;
 #[cfg(unix)]
 pub mod dm;
+pub mod fbe;
 pub mod fetch;
 pub mod hidl;
 pub mod http;

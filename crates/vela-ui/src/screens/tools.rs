@@ -22,6 +22,9 @@ const FSCK_CARD_H: f32 = SCREEN_H - 80.0 - FSCK_TOP;
 const FSCK_ROW: f32 = 30.0;
 const FSCK_MAX_ROWS: usize = 6;
 const FSCK_BTN_H: f32 = 36.0;
+/// The `/data` overlay uses the same card as the fsck one; it only lists lines.
+const FBE_TOP: f32 = 112.0;
+const FBE_CARD_H: f32 = SCREEN_H - 80.0 - FBE_TOP;
 
 const BK_TOP: f32 = 112.0;
 const BK_CARD_H: f32 = SCREEN_H - 80.0 - BK_TOP;
@@ -289,6 +292,16 @@ pub fn hits(st: &State, _lang: Lang) -> Vec<Hit> {
         ));
         return action::with_nav(v);
     }
+    if st.show_fbe {
+        return action::with_nav(vec![Hit::new(
+            x + w - 76.0,
+            FBE_TOP + 8.0,
+            60.0,
+            24.0,
+            RADIUS_SM,
+            Act::CloseFbe,
+        )]);
+    }
     if st.show_fsck {
         let mut v = vec![Hit::new(
             x + w - 76.0,
@@ -388,6 +401,12 @@ pub fn draw(c: &mut Canvas, st: &State, lang: Lang) {
 
     if st.show_usb {
         usb(c, st, lang);
+        widgets::nav(c, lang, 3);
+        return;
+    }
+
+    if st.show_fbe {
+        fbe(c, st, lang);
         widgets::nav(c, lang, 3);
         return;
     }
@@ -865,6 +884,98 @@ fn fsck_status(st: &State, lang: Lang) -> (String, Rgba) {
             ),
             AMBER,
         ),
+    }
+}
+
+/// The `/data` unlock overlay: what the chain did, step by step.
+///
+/// It is a report, not a switch: the unlock happens once at startup, so the
+/// screen can say which layer stopped without pretending a tap would help.
+fn fbe(c: &mut Canvas, st: &State, lang: Lang) {
+    let x = MARGIN;
+    let w = c.width() - MARGIN * 2.0;
+    widgets::card(c, x, FBE_TOP, w, FBE_CARD_H);
+
+    c.text(
+        pick(lang, "/data 解密", "DATA UNLOCK"),
+        x + 16.0,
+        FBE_TOP + 24.0,
+        9.5,
+        Weight::Mono,
+        TEXT_MUTED,
+        1.2,
+    );
+    widgets::mini_button(
+        c,
+        x + w - 76.0,
+        FBE_TOP + 8.0,
+        60.0,
+        24.0,
+        pick(lang, "关闭", "close"),
+        TEXT_MUTED,
+    );
+    widgets::divider(c, x + 16.0, FBE_TOP + 34.0, w - 32.0);
+
+    let (status, color) = if !st.fbe {
+        (pick(lang, "未启用 FBE", "FBE is not enabled"), TEXT_FAINT)
+    } else if st.fbe_error.is_some() {
+        (pick(lang, "卡住了", "stopped"), AMBER)
+    } else if st.data_mounted {
+        (
+            pick(lang, "已解密，只读挂载", "decrypted, mounted read-only"),
+            MINT,
+        )
+    } else {
+        (pick(lang, "还没试过解锁", "not attempted"), TEXT_FAINT)
+    };
+    c.text(
+        status,
+        x + 16.0,
+        FBE_TOP + 56.0,
+        11.0,
+        Weight::Mono,
+        color,
+        0.0,
+    );
+
+    let mut y = FBE_TOP + 74.0;
+    let bottom = FBE_TOP + FBE_CARD_H - 16.0;
+    let line_h = 14.0;
+    if let Some(error) = st.fbe_error.as_deref() {
+        let shown = c.ellipsize(error, w - 32.0, 9.0, Weight::Mono, 0.0);
+        c.text(&shown, x + 16.0, y + 9.0, 9.0, Weight::Mono, AMBER, 0.0);
+        y += line_h * 2.0;
+    }
+    for line in st.fbe_lines.iter() {
+        if y + 9.0 > bottom {
+            break;
+        }
+        let shown = c.ellipsize(line, w - 32.0, 8.5, Weight::Mono, 0.0);
+        c.text(
+            &shown,
+            x + 16.0,
+            y + 9.0,
+            8.5,
+            Weight::Mono,
+            TEXT_MUTED,
+            0.0,
+        );
+        y += line_h;
+    }
+    if st.fbe_lines.is_empty() && st.fbe_error.is_none() {
+        c.text(
+            pick(
+                lang,
+                "开机时才会尝试解密；这里显示每一步的结果",
+                "the unlock runs at startup; this shows each step",
+            ),
+            x + 16.0,
+            y + 9.0,
+            9.0,
+            Weight::Mono,
+            TEXT_FAINT,
+            0.0,
+        );
     }
 }
 

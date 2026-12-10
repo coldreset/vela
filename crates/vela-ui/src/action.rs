@@ -119,6 +119,8 @@ pub enum Act {
     FsckRepair,
     /// Close the filesystem overlay.
     CloseFsck,
+    /// Close the `/data` unlock overlay.
+    CloseFbe,
     /// Switch the backup overlay between dumping and restoring.
     BackupTab(usize),
     /// Pick the partition or image at this index in the current list.

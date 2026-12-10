@@ -628,6 +628,13 @@ pub fn apply_recipe(
         return Err("not enough /data space for the original-block backups".to_string());
     }
 
+    // The decrypted /data is mounted read-only on purpose, so keeping the
+    // original blocks is the one thing a recipe needs the write for. Ask for it
+    // here — before opening any block device, and only when a backup is due.
+    if run.plan.backup_bytes > 0 {
+        vela_host::fbe::remount_writable("/data")
+            .map_err(|why| format!("recipe backup needs /data writable: {why}"))?;
+    }
     let backup_dir = Path::new("/data/vela/backup").to_path_buf();
     fs::create_dir_all(&backup_dir).map_err(|e| format!("create backup dir: {e}"))?;
     let opts = vela_host::apply::ApplyOpts {

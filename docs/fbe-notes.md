@@ -54,6 +54,18 @@ Android 10 以后，`/data` 上有三种叠在一起的保护：
 
 这张表比任何日志都直观，排查时先看它。
 
+## 5.5 没设锁屏密码时：CE 用默认凭据，自动解开
+
+如果设备上根本没有锁屏凭据（数字/字母/图案都没设），FBE 的 CE 域用的是 `default_password` 这个默认凭据，开机时自动解开。真机实测（2026-12-10，mars）：
+
+- 开机进 recovery 后 `twrp.user.0.decrypt` 直接是 `1`，不需要任何输入；
+- `/data/media/0` 里的文件名从一开始就正常（`Alarms` / `DCIM` / `Download` …），不是乱码；
+- 再手动跑一次 `twrp decrypt default_password` 也只是立即返回，没有校验动作。
+
+也就是说：**"能不能解"只取决于 recovery 认不认这一代 keymanager/metadata，跟有没有密码无关**。有密码时要密码，没密码时用默认凭据；反而是"没密码"更容易被读——这就是为什么想保住数据安全，锁屏凭据不能省。
+
+> 注意：判断"有没有凭据"不能只看 `locksettings get-disabled`（MIUI 上关掉密码后它仍返回 `false`）。可靠的做法是看开机后 `/sdcard` 是否免解锁可读，或进 recovery 看 `twrp.user.0.decrypt`。
+
 ## 6. 拿数据的姿势
 
 - **临时启动**：`fastboot boot <recovery.img>` 只把镜像送进内存，不写任何分区，重启即回原系统。这是唯一推荐的方式；

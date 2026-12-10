@@ -323,7 +323,7 @@ boot 能放下的东西只有原来以为的一半、切槽不是"改 2 个字�
 
 - `--probe`：读 connector/mode/CRTC 并打印（只读，已验证代码路径可跑）
 - `--frame <png>`：申请 dumb buffer → mmap → 画 → 读回 → 存 PNG（验证显存是真的，不接管屏幕）
-- `--run [--seconds N] [--lang zh|en]`：保存原 CRTC → `SETCRTC` 接管 → 音量键翻页 → 退出时恢复
+- `--run [--seconds N] [--lang zh|en] [--page <id>] [--sheet wifi] [--save-run-frame <png>] [--save-frame-at N]`：保存原 CRTC → `SETCRTC` 接管 → 音量键翻页 → 退出时恢复；`--page` 直接打开 11 页中的某一页，`--sheet` 打开浮层（目前支持 `wifi`），`--save-run-frame` 把第 N 帧（默认 20）存成 PNG，用来在没有截图工具的环境里留证据
 
 **现在已打通的是 A 路线（stock + root 域）：**
 

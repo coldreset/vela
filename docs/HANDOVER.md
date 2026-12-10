@@ -116,7 +116,7 @@ vela/
   没有 DSU 访客、目标是文件型系统、或不在手机上（预览/wasm）时明确拒绝。离开该页会丢掉待确认状态
 - `triage` / `timeline` / `plan` 是子页，底部导航不点亮任何 tab（`usize::MAX`）
 
-### 工具页的六个浮层（都挂在 `tools` 上，`goto()` 离开工具页时自动关掉）
+### 工具页的八个浮层（都挂在 `tools` 上，`goto()` 离开工具页时自动关掉）
 
 - **文件浏览**：`show_files`，只读；`/data/vela/backup` 与 `/` 起点，点目录进入、点文件只报大小。
 - **内核日志**：`show_kernel_log`，`dmesg` 尾部 24 行，点任意处关闭。
@@ -142,6 +142,16 @@ vela/
   直接写 `functions` 并重新 `enable`，再按模式 `ctl.start`/`ctl.stop adbd`；等 1.5 秒后
   **回读 `sys.usb.state` 和 `init.svc.adbd`**，与请求不一致就报"没有生效"，不会假装成功。
   `init_has_service("adbd")` 决定有没有 adbd 服务；没有时如实写进输出行。
+- **FBE 解密**：`show_fbe`，只读展示 `vela_host::fbe` 的报告（`fbe_lines` 逐行 + `fbe_error`）。
+  真正的解密发生在 `vela-drm` 启动时的一次 `fbe::open_data(Stage::Map)`，结果写进 `data_mounted` /
+  `fbe_lines` / `fbe_error`；面板本身不触发任何操作，所以点开只会看到"开机时试过什么、卡在哪一层"。
+  链路与三次真机结论见 [`docs/notes/fbe-data-key.md`](notes/fbe-data-key.md)。
+- **存储概览**：`show_storage`，点开即扫一次（`app.take_storage_scan()` → `vela_host::storage::scan()`），
+  「重新扫描」按钮再扫。数据来源：`/proc/mounts`（按设备路径**末段**匹配，因为 by-name 是指向真实节点的
+  符号链接）、`/sys/class/block/<base>/size`（512 字节扇区）、`/sys/block/dm-*/dm/name` 给逻辑卷命名、
+  `/dev/block/by-name` 列物理分区（`ALIGN_TO_*` 对齐占位跳过），已用容量走 `statvfs` 的
+  `f_blocks - f_bfree`。排序：数据卷 → 逻辑卷 → 分区，**组内已挂载的排前面**再按名字，因为面板只画得下
+  `12` 行，标题写 `已显示 / 总数`。
 
 ### 变更记录页的回滚池（`timeline`）
 
@@ -195,10 +205,14 @@ App { st: State, lang: Lang, page: &'static str, install: Option<f32>, verify_ms
   SwitchSystem, Rollback, Tool, Setting, ToggleLang, Export, Note, NudgeRootfs, SetRootfsFrac, ApplyRootfs,
   StartFetch, PauseFetch, DropFetch, OpenFetched, TermKey, TermSubmit, CloseTerminal, FsckSelect, FsckCheck,
   FsckRepair, CloseFsck, BackupTab, BackupSelect, BackupPage, BackupRun, CloseBackup,
-  UsbSelect, UsbApply, CloseUsb, OpenUsb, RollbackPage}`。
+  UsbSelect, UsbApply, CloseUsb, OpenUsb, RollbackPage,
+  CloseStorage, StorageScan, OpenPower, ClosePower, Power}`。
 - **时间**：`App::tick(ms)` 推进下载/写入模拟，递减 toast TTL。
 - **导出**：`Act::Export` 生成 Markdown 计划（`live::plan_markdown`），wasm 侧 `vela_take_export()` 交给 JS 触发下载。
 - **拒绝要带理由**：任何"不能做"都变成 toast，而且说明为什么（例如增量包：`增量包要旧镜像才能重建，先用完整包`）。
+- **二次确认只有一处**：写分区与 `fsck -y` 这类不可逆动作要点两次。重启类（`Act::Power`）一击即发——
+  重启随时能按电源键回来，为它加一次确认只会让人觉得软件在挡路。`Act::Power` 在宿主上不排队命令，
+  面板留着不动，只弹一条说明。
 
 **AI/接手者注意：** 改界面时只碰 `vela-ui/src/screens/*`；改行为只碰 `vela-app/src/lib.rs`；
 改数据只碰 `vela-core/src/state.rs`；**不要让 screen 直接算业务**——它们只读 `State`。

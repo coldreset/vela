@@ -595,6 +595,10 @@ const BTN_TOUCH: u16 = 0x14a;
 const ABS_MT_POSITION_X: u16 = 0x35;
 const ABS_MT_POSITION_Y: u16 = 0x36;
 const ABS_MT_TRACKING_ID: u16 = 0x39;
+// 老式单点触摸面板只报 ABS_X/ABS_Y，没有 MT 轴。真机上两块面板都遇到过，
+// 所以两条路都要能读，不能只认 MT。
+const ABS_X: u16 = 0x00;
+const ABS_Y: u16 = 0x01;
 
 #[repr(C)]
 #[derive(Default, Clone, Copy)]
@@ -743,14 +747,29 @@ struct TouchState {
     down: bool,
     has_btn_touch: bool,
     enabled: bool,
+    /// 这块面板只报 ABS_X/ABS_Y（没有 MT 轴）。
+    single: bool,
 }
 
 impl TouchState {
     fn for_fd(fd: RawFd) -> Self {
-        let mut x = InputAbsinfo::default();
-        let mut y = InputAbsinfo::default();
-        let rx = unsafe { libc::ioctl(fd, eviocgabs(ABS_MT_POSITION_X), &mut x) };
-        let ry = unsafe { libc::ioctl(fd, eviocgabs(ABS_MT_POSITION_Y), &mut y) };
+        let (mut x, mut y) = (InputAbsinfo::default(), InputAbsinfo::default());
+        let (rx, ry) = unsafe {
+            (
+                libc::ioctl(fd, eviocgabs(ABS_MT_POSITION_X), &mut x),
+                libc::ioctl(fd, eviocgabs(ABS_MT_POSITION_Y), &mut y),
+            )
+        };
+        let mut single = false;
+        if !(rx == 0 && ry == 0 && x.max > x.min && y.max > y.min) {
+            let (sx, sy) = unsafe {
+                (
+                    libc::ioctl(fd, eviocgabs(ABS_X), &mut x),
+                    libc::ioctl(fd, eviocgabs(ABS_Y), &mut y),
+                )
+            };
+            single = sx == 0 && sy == 0 && x.max > x.min && y.max > y.min;
+        }
         Self {
             x: (x.min, x.max),
             y: (y.min, y.max),
@@ -758,7 +777,8 @@ impl TouchState {
             last_y: 0,
             down: false,
             has_btn_touch: false,
-            enabled: rx == 0 && ry == 0 && x.max > x.min && y.max > y.min,
+            enabled: (rx == 0 && ry == 0 && x.max > x.min && y.max > y.min) || single,
+            single,
         }
     }
 
@@ -843,6 +863,8 @@ impl Keys {
                     match code {
                         ABS_MT_POSITION_X => touch.last_x = value,
                         ABS_MT_POSITION_Y => touch.last_y = value,
+                        ABS_X if touch.single => touch.last_x = value,
+                        ABS_Y if touch.single => touch.last_y = value,
                         ABS_MT_TRACKING_ID => {
                             if value >= 0 {
                                 touch.down = true;
@@ -1192,6 +1214,32 @@ pub fn run() {
             Some("plan") => app.goto("plan"),
             Some("triage") => app.goto("triage"),
             Some("storage") => app.goto("storage"),
+            Some("tools") => app.goto("tools"),
+            Some("settings") => app.goto("settings"),
+            _ => {}
+        }
+        // one overlay at a time, so a single frame can prove what a panel looks
+        // like without a finger on the glass
+        match value("--show").as_deref() {
+            Some("power") => {
+                app.goto("settings");
+                app.activate(&vela_ui::Act::OpenPower);
+            }
+            Some("usb") => {
+                app.goto("tools");
+                app.activate(&vela_ui::Act::OpenUsb);
+            }
+            Some("storage") => {
+                app.goto("tools");
+                app.activate(&vela_ui::Act::Tool(7));
+                // a frame is drawn once, so the scan runs inline instead of
+                // waiting for the loop to pick it up
+                app.set_storage(vela_host::storage::scan());
+            }
+            Some("fbe") => {
+                app.goto("tools");
+                app.activate(&vela_ui::Act::Tool(4));
+            }
             _ => {}
         }
         let rgba = render(&app, &fonts, width, height);
@@ -1342,6 +1390,28 @@ pub fn run() {
         None
     };
     let mut keys = Keys::open(has("--touch-debug"));
+    // 没有 adb 的时候，屏幕是唯一的眼睛：把输入设备数量和触摸轴状态摆到界面上，
+    // 这样"点了没反应"能立刻区分成三种原因（没打开 / 没有轴 / 轴读到了但没映射）。
+    {
+        let total = keys.fds.len();
+        let touches = keys.fds.iter().filter(|(_, _, t)| t.enabled).count();
+        let singles = keys.fds.iter().filter(|(_, _, t)| t.single).count();
+        let note = if total == 0 {
+            "输入设备 0 个 · /dev/input 一个都没打开".to_string()
+        } else if touches == 0 {
+            format!("输入设备 {total} 个 · 都没有触摸轴")
+        } else {
+            format!("输入设备 {total} 个 · 触摸 {touches} 个（单点 {singles}）")
+        };
+        app.notify(
+            note.clone(),
+            note,
+            if touches == 0 { Level::Warn } else { Level::Ok },
+        );
+        kmsg(&format!(
+            "input: {total} device(s), {touches} touch, {singles} single"
+        ));
+    }
     if let Some(mut touch) = uinput {
         // tap the Install tab after the first frames; exercises evdev + App::tap
         std::thread::spawn(move || {
@@ -1437,6 +1507,9 @@ pub fn run() {
                 Ok((code, lines)) => app.set_fsck_output(code, lines),
                 Err(e) => app.set_fsck_error(e),
             }
+        }
+        if app.take_storage_scan() {
+            app.set_storage(vela_host::storage::scan());
         }
         if app.take_backup_scan() {
             app.set_backup_scan(probe::backup_parts(), probe::backup_files());
@@ -1648,6 +1721,8 @@ pub fn run() {
                 InputEvent::Tap(x, y) => {
                     if has("--touch-debug") {
                         eprintln!("vela: touch tap {x:.1},{y:.1}");
+                        let note = format!("tap {x:.0},{y:.0}");
+                        app.notify(note.clone(), note, Level::Info);
                     }
                     app.tap(x, y);
                 }
@@ -1687,6 +1762,12 @@ pub fn run() {
                     ("时区已保存到 /metadata", "time zone saved in /metadata")
                 }
                 SystemCmd::Reboot => ("正在重启设备…", "rebooting the device…"),
+                SystemCmd::PowerTo(target) => match *target {
+                    "bootloader" => ("正在重启到 bootloader…", "rebooting to the bootloader…"),
+                    "recovery" => ("正在重启到 recovery…", "rebooting to recovery…"),
+                    "off" => ("正在关机…", "powering off…"),
+                    _ => ("正在重启设备…", "rebooting the device…"),
+                },
                 SystemCmd::BootStock => (
                     "已停用 DSU · 正在重启回原厂",
                     "DSU disabled · rebooting to stock",

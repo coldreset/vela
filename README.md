@@ -117,10 +117,10 @@ fastboot boot vela-recovery.img
 | 传输 | 下载队列：续传 `.part`，sha256 对上才算可刷 |
 | 启动管理 | 选下次启动的系统（官方槽位 / DSU 访客），两次点击切换 |
 | DSU 访客 | 安装 / 启用 / 停用 / 擦除 GSI 访客，独立 userdata |
-| 工具箱 | 备份与恢复、文件浏览、只读终端、USB 与 ADB、分区修复、内核日志、FBE 诊断 |
+| 工具箱 | 备份与恢复、文件浏览、只读终端、USB 连接（ADB 与功能组合）、FBE 解密、分区修复、内核日志、存储概览 |
 | 诊断台 | 只读诊断：结论 + 启动链 + 最多 3 条发现，可导出报告 |
 | 变更记录 | 回滚池（`/data/vela/backup`）+ 改动流水（`ledger.log`） |
-| 设置 | 语言、时区、无线网络、重启、设备只读信息 |
+| 设置 | 语言、时区、无线网络、电源（重启到系统 / bootloader / recovery，或关机）、设备只读信息 |
 
 写入之外还有「配方」：恢复流程写成一个文件，只有签名校验通过的才能执行。
 
@@ -131,7 +131,7 @@ fastboot boot vela-recovery.img
 
 | | 内容 |
 |---|---|
-| ✅ 已验（真机） | 界面能起来并操作；文件浏览、内核日志、分区只读检查、诊断台、变更记录空状态、时区、语言切换、USB 模式切换、只读终端（查看可执行，写入被拒绝） |
+| ✅ 已验（真机） | 界面能起来并操作；文件浏览、内核日志、分区只读检查、诊断台、变更记录空状态、时区、语言切换、USB 模式切换、只读终端（查看可执行，写入被拒绝）、存储概览（127 个卷，最近挂载的排在前面，`/metadata` 的已用容量读得出来）、电源面板与 USB 面板的渲染 |
 | ✅ 已验（真机，/data 解密） | 从 `/metadata` 的五个文件走到 `/dev/block/mapper` 上一个可读 f2fs：推导 appId → keymaster `begin`/`update`/`finish` 拿到存储密钥 blob → `exportKey` 拿 68 字节内核材料 → `dm-default-key` 建映射 → 验偏移 1024 的 f2fs 魔数 → 只读挂载后列出真实目录。机制见 [`docs/notes/fbe-data-key.md`](docs/notes/fbe-data-key.md) |
 | ⏳ 本轮未复验 | 安装写入、备份与恢复、回滚、配方执行、下载队列——都要往 `/data` 落盘。解密已通，但"recovery 里把这块 f2fs 挂到 `/data`"还没在同一轮开机里走完（Android 运行时 `/data` 已挂载，测试时挂的是 `/mnt/vela-data`）。项目早期在真机上验过写入与恢复（`dtbo_b` 的 4 KiB 与整分区、`boot_b` 的 4 KiB 与 192 MiB），记录在 [`docs/HANDOVER.md`](docs/HANDOVER.md)；之后代码改动很大，本轮没有重新验证 |
 | 🚫 按设计拒绝 | super / 逻辑分区写入（VABC 设备的逻辑分区只以 COW 快照存在） |

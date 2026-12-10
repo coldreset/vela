@@ -95,6 +95,16 @@ pub enum Act {
     DropFetch,
     /// Close the read-only kernel-log overlay.
     CloseLog,
+    /// Close the storage overview.
+    CloseStorage,
+    /// Re-read the block devices and their mount points.
+    StorageScan,
+    /// Open the power panel: where the device boots next, or off.
+    OpenPower,
+    /// Close the power panel without rebooting.
+    ClosePower,
+    /// Reboot to the target at this index: system, bootloader, recovery, off.
+    Power(u8),
     /// Adopt the zone at this index and persist it for the next boot.
     SetTimezone(usize),
     /// Close the timezone picker without changing anything.

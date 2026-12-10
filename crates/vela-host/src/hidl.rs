@@ -30,6 +30,10 @@ pub const FINISH: u32 = 18;
 /// `abort(OperationHandle)`：把没走完的操作槽还回去。
 pub const ABORT: u32 = 19;
 
+/// `upgradeKey(vec<uint8_t> keyBlob, vec<KeyParameter> upgradeParams)`：
+/// 旧格式的 blob（TA 回 `KEY_REQUIRES_UPGRADE` -62）用它换成当前版本。
+pub const UPGRADE_KEY: u32 = 12;
+
 /// `android.hardware.keymaster@4.0::IKeymasterDevice`
 pub const INTERFACE: &str = "android.hardware.keymaster@4.0::IKeymasterDevice";
 
@@ -455,6 +459,14 @@ pub fn export_key_request(
     parcel.bytes(key_blob);
     parcel.bytes(client_id);
     parcel.bytes(app_data);
+    parcel
+}
+
+/// `upgradeKey(vec<uint8_t> keyBlob, vec<KeyParameter> upgradeParams)`
+pub fn upgrade_key_request(key_blob: &[u8], params: &[Param]) -> Parcel {
+    let mut parcel = Parcel::with_token(INTERFACE);
+    parcel.bytes(key_blob);
+    parcel.params(params);
     parcel
 }
 

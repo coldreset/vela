@@ -38,6 +38,12 @@ const USB_ROW: f32 = 30.0;
 const USB_MAX_ROWS: usize = 6;
 const USB_BTN_H: f32 = 36.0;
 
+/// The storage overview lists volumes read-only; it has one button of its own.
+const ST_TOP: f32 = 112.0;
+const ST_CARD_H: f32 = SCREEN_H - 80.0 - ST_TOP;
+const ST_ROW: f32 = 34.0;
+const ST_BTN_H: f32 = 34.0;
+
 fn term_keys_y() -> f32 {
     TERM_TOP + TERM_CARD_H - 12.0 - keyboard::height()
 }
@@ -173,6 +179,21 @@ pub fn hits(st: &State, _lang: Lang) -> Vec<Hit> {
             RADIUS,
             Act::CloseLog,
         )]);
+    }
+    if st.show_storage {
+        // the card closes on a tap anywhere, the rescan button sits on top of
+        // that so it keeps its own meaning
+        return action::with_nav(vec![
+            Hit::new(x, ST_TOP, w, st_card_h(st), RADIUS, Act::CloseStorage),
+            Hit::new(
+                x + 16.0,
+                st_btn_y(st),
+                132.0,
+                ST_BTN_H,
+                RADIUS_SM,
+                Act::StorageScan,
+            ),
+        ]);
     }
     if st.show_terminal {
         let mut v = vec![Hit::new(
@@ -381,6 +402,12 @@ pub fn draw(c: &mut Canvas, st: &State, lang: Lang) {
     widgets::status_bar(c, st, lang);
     widgets::header(c, "TOOLS · UTILITIES", pick(lang, "工具箱", "Toolbox"));
 
+    if st.show_storage {
+        storage(c, st, lang);
+        widgets::nav(c, lang, 3);
+        return;
+    }
+
     if st.show_files {
         file_browser(c, st, lang);
         widgets::nav(c, lang, 3);
@@ -537,6 +564,181 @@ pub fn draw(c: &mut Canvas, st: &State, lang: Lang) {
     }
 
     widgets::nav(c, lang, 3);
+}
+
+/// Rows that fit between the card header and the button.
+/// The card is only as tall as the list in it: a phone with four volumes should
+/// not get a screenful of empty panel, and a full one should not scroll off.
+fn st_card_h(st: &State) -> f32 {
+    let rows = st.storage.len().clamp(1, 12) as f32;
+    (44.0 + rows * ST_ROW + 26.0 + ST_BTN_H).min(ST_CARD_H)
+}
+
+fn st_rows(st: &State) -> usize {
+    ((st_card_h(st) - 44.0 - 26.0 - ST_BTN_H) / ST_ROW) as usize
+}
+
+fn st_list_y() -> f32 {
+    ST_TOP + 44.0
+}
+
+fn st_btn_y(st: &State) -> f32 {
+    ST_TOP + st_card_h(st) - 14.0 - ST_BTN_H
+}
+
+/// `1.9 GiB` for a volume, or `—` when the phone did not say.
+fn st_size(bytes: u64) -> String {
+    if bytes == 0 {
+        "—".to_string()
+    } else {
+        human_size(bytes)
+    }
+}
+
+/// How full a volume is, in the wording the overview uses.
+fn st_fill(st_row: &vela_core::StorageRow, lang: Lang) -> String {
+    match st_row.used {
+        Some(used) if st_row.size > 0 => format!(
+            "{} / {}",
+            human_size(used.min(st_row.size)),
+            st_size(st_row.size)
+        ),
+        Some(used) => human_size(used),
+        None if st_row.size > 0 => {
+            format!(
+                "{} / {}",
+                pick(lang, "未挂载", "not mounted"),
+                st_size(st_row.size)
+            )
+        }
+        None => pick(lang, "未挂载", "not mounted").to_string(),
+    }
+}
+
+fn st_kind(st_row: &vela_core::StorageRow, lang: Lang) -> &'static str {
+    match st_row.kind {
+        vela_core::StorageKind::Data => pick(lang, "数据", "data"),
+        vela_core::StorageKind::Logical => pick(lang, "逻辑卷", "logical"),
+        vela_core::StorageKind::Physical => pick(lang, "分区", "partition"),
+    }
+}
+
+fn storage(c: &mut Canvas, st: &State, lang: Lang) {
+    let x = MARGIN;
+    let w = c.width() - MARGIN * 2.0;
+    let card_h = st_card_h(st);
+    widgets::card(c, x, ST_TOP, w, card_h);
+
+    c.text(
+        pick(lang, "存储概览", "STORAGE"),
+        x + 16.0,
+        ST_TOP + 24.0,
+        10.5,
+        Weight::Medium,
+        TEXT,
+        0.4,
+    );
+    let shown_count = st.storage.len().min(st_rows(st));
+    let count = if shown_count < st.storage.len() {
+        format!("{:02} / {:02} SHOWN", shown_count, st.storage.len())
+    } else {
+        format!("{:02} VOLUMES", st.storage.len())
+    };
+    c.text_right(
+        &count,
+        x + w - 16.0,
+        ST_TOP + 24.0,
+        8.5,
+        Weight::Mono,
+        TEXT_FAINT,
+        0.8,
+    );
+    widgets::divider(c, x + 16.0, ST_TOP + 34.0, w - 32.0);
+
+    if let Some(error) = st.storage_error.as_ref() {
+        let s = c.ellipsize(error, w - 32.0, 9.0, Weight::Mono, 0.0);
+        c.text(
+            &s,
+            x + 16.0,
+            st_list_y() + 12.0,
+            9.0,
+            Weight::Mono,
+            RED,
+            0.0,
+        );
+    } else if st.storage.is_empty() {
+        c.text(
+            pick(lang, "正在读取分区…", "reading the block devices…"),
+            x + 16.0,
+            st_list_y() + 12.0,
+            9.0,
+            Weight::Mono,
+            TEXT_FAINT,
+            0.0,
+        );
+    }
+
+    let limit = st_btn_y(st) - 8.0;
+    let mut y = st_list_y();
+    for row in st.storage.iter().take(st_rows(st)) {
+        if y + ST_ROW > limit {
+            break;
+        }
+        let name = c.ellipsize(&row.name, w * 0.52, 11.0, Weight::Mono, 0.0);
+        c.text(&name, x + 16.0, y + 12.0, 11.0, Weight::Mono, TEXT, 0.0);
+        let fill = st_fill(row, lang);
+        let shown = c.ellipsize(&fill, w * 0.44, 9.0, Weight::Mono, 0.0);
+        c.text_right(
+            &shown,
+            x + w - 16.0,
+            y + 12.0,
+            9.0,
+            Weight::Mono,
+            TEXT_MUTED,
+            0.0,
+        );
+
+        let mut detail = String::from(st_kind(row, lang));
+        if let Some(mount) = row.mount.as_ref() {
+            detail.push_str(" · ");
+            detail.push_str(mount);
+        }
+        if !row.fstype.is_empty() {
+            detail.push_str(" · ");
+            detail.push_str(&row.fstype);
+        }
+        let detail = c.ellipsize(&detail, w - 32.0, 8.5, Weight::Mono, 0.0);
+        c.text(
+            &detail,
+            x + 16.0,
+            y + 26.0,
+            8.5,
+            Weight::Mono,
+            TEXT_FAINT,
+            0.0,
+        );
+        y += ST_ROW;
+    }
+
+    let by = st_btn_y(st);
+    widgets::button_ghost(
+        c,
+        x + 16.0,
+        by,
+        132.0,
+        ST_BTN_H,
+        pick(lang, "重新扫描", "rescan"),
+        Icon::Arrow,
+    );
+    c.text_right(
+        pick(lang, "点按空白处关闭", "tap outside to close"),
+        x + w - 16.0,
+        by + ST_BTN_H * 0.5 + 3.0,
+        8.5,
+        Weight::Mono,
+        TEXT_FAINT,
+        0.5,
+    );
 }
 
 fn kernel_log(c: &mut Canvas, st: &State, lang: Lang) {

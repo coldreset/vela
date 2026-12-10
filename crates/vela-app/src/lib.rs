@@ -8,8 +8,8 @@ use std::borrow::Cow;
 
 use vela_core::{
     BackupFile, BackupPart, Change, DsuState, Fetch, FetchState, FsckTarget, Lang, Level, Package,
-    RecipeFile, RollbackEntry, SigState, State, SystemKind, Toast, Txt, WifiNetwork, BACKUP_PAGE,
-    ROLLBACK_PAGE,
+    RecipeFile, RollbackEntry, SigState, State, StorageKind, StorageRow, SystemKind, Toast, Txt,
+    WifiNetwork, BACKUP_PAGE, ROLLBACK_PAGE,
 };
 use vela_host::device::DeviceSpec;
 use vela_host::package::PackageFacts;
@@ -75,6 +75,8 @@ pub enum SystemCmd {
     /// Persist the clock's IANA zone in `/metadata/vela/timezone`.
     SetTimezone(String),
     Reboot,
+    /// Reboot or power off: `system`, `bootloader`, `recovery` or `off`.
+    PowerTo(&'static str),
 }
 
 /// One filesystem check the phone-side runner has to carry out.
@@ -148,6 +150,8 @@ pub struct App {
     fetch_cmd: Option<FetchCmd>,
     package_scan: bool,
     kernel_log_scan: bool,
+    /// The phone should re-read the block devices and their mount points.
+    storage_scan: bool,
     wifi_cmd: Option<WifiCmd>,
 }
 
@@ -207,6 +211,7 @@ impl App {
             fetch_cmd: None,
             package_scan: false,
             kernel_log_scan: false,
+            storage_scan: false,
             wifi_cmd: None,
         }
     }
@@ -720,6 +725,37 @@ impl App {
         self.st.kernel_log = lines;
     }
 
+    /// The storage overview asked for a fresh read of the block devices.
+    pub fn take_storage_scan(&mut self) -> bool {
+        std::mem::take(&mut self.storage_scan)
+    }
+
+    /// What the phone found, already in the order the overview shows.
+    pub fn set_storage(&mut self, entries: Vec<vela_host::storage::Entry>) {
+        self.st.storage = entries
+            .into_iter()
+            .map(|e| StorageRow {
+                kind: match e.kind {
+                    vela_host::storage::Kind::Data => StorageKind::Data,
+                    vela_host::storage::Kind::Logical => StorageKind::Logical,
+                    vela_host::storage::Kind::Physical => StorageKind::Physical,
+                },
+                name: e.name,
+                fstype: e.fstype,
+                size: e.size,
+                used: e.used,
+                mount: e.mount,
+            })
+            .collect();
+        self.st.storage_error = None;
+    }
+
+    /// Why the phone could not read its own block devices.
+    pub fn set_storage_error(&mut self, error: String) {
+        self.st.storage = Vec::new();
+        self.st.storage_error = Some(error);
+    }
+
     /// A radio command for the phone to carry out.
     pub fn take_wifi_cmd(&mut self) -> Option<WifiCmd> {
         self.wifi_cmd.take()
@@ -929,9 +965,11 @@ impl App {
             self.st.show_fsck = false;
             self.st.show_backup = false;
             self.st.show_usb = false;
+            self.st.show_storage = false;
         }
         if id != "settings" {
             self.st.show_timezone = false;
+            self.st.show_power = false;
         }
         if id != "boot" {
             self.st.boot_switch_confirm = false;
@@ -1615,6 +1653,39 @@ impl App {
                     );
                 }
             }
+            Act::OpenPower => {
+                self.st.show_power = true;
+                self.st.focus = usize::MAX;
+            }
+            Act::ClosePower => {
+                self.st.show_power = false;
+                self.st.focus = usize::MAX;
+            }
+            Act::Power(which) => {
+                // a reboot is never destructive, so one tap is enough; only
+                // writes to a partition ask twice
+                let (target, zh, en) = match which {
+                    0 => ("system", "正在重启到系统…", "rebooting to the system…"),
+                    1 => (
+                        "bootloader",
+                        "正在重启到 bootloader…",
+                        "rebooting to the bootloader…",
+                    ),
+                    2 => ("recovery", "正在重启到 recovery…", "rebooting to recovery…"),
+                    _ => ("off", "正在关机…", "powering off…"),
+                };
+                if !self.system_cmds {
+                    self.toast_s(
+                        "重启只在手机上可执行".to_string(),
+                        "reboot only runs on the phone".to_string(),
+                        Level::Warn,
+                    );
+                    return;
+                }
+                self.st.show_power = false;
+                self.pending = Some(SystemCmd::PowerTo(target));
+                self.toast_s(zh.to_string(), en.to_string(), Level::Info);
+            }
             Act::Rollback(i) => {
                 if self.st.rollback_running {
                     self.toast_s(
@@ -1688,7 +1759,16 @@ impl App {
                     self.kernel_log_scan = true;
                     return;
                 }
-                if *i == 3 || *i == 7 {
+                if *i == 7 {
+                    // the overview is read when it opens, so a number on the
+                    // screen is never older than the tap that asked for it
+                    self.st.show_storage = true;
+                    self.st.storage_error = None;
+                    self.st.focus = usize::MAX;
+                    self.storage_scan = true;
+                    return;
+                }
+                if *i == 3 {
                     self.st.show_usb = true;
                     self.st.usb_lines.clear();
                     self.st.usb_error = None;
@@ -1731,6 +1811,14 @@ impl App {
             Act::CloseLog => {
                 self.st.show_kernel_log = false;
                 self.st.focus = usize::MAX;
+            }
+            Act::CloseStorage => {
+                self.st.show_storage = false;
+                self.st.focus = usize::MAX;
+            }
+            Act::StorageScan => {
+                self.st.storage_error = None;
+                self.storage_scan = true;
             }
             Act::OpenWifi => {
                 if self.page != "settings" {
@@ -2600,9 +2688,63 @@ mod tests {
 
         // the USB tile now opens the connection overlay and asks for a scan
         app.st.usb_config = "adb".into();
-        app.tap(200.0, 500.0);
+        app.tap(200.0, 280.0);
         assert!(app.st.show_usb);
         assert!(app.take_usb_scan());
+        app.activate(&Act::CloseUsb);
+
+        // and the tile that used to be the second USB card shows storage
+        app.tap(200.0, 500.0);
+        assert!(app.st.show_storage);
+        assert!(app.take_storage_scan());
+    }
+
+    #[test]
+    fn the_power_panel_reboots_to_the_target_that_was_tapped() {
+        let mut app = App::new();
+        app.enable_system_commands();
+        app.goto("settings");
+        app.activate(&Act::OpenPower);
+        assert!(app.st.show_power);
+
+        // the panel closes on the tap that fires, so it never stays behind a
+        // reboot that is already on its way
+        app.activate(&Act::Power(1));
+        assert!(!app.st.show_power);
+        assert!(matches!(
+            app.take_system_cmd(),
+            Some(SystemCmd::PowerTo("bootloader"))
+        ));
+
+        app.activate(&Act::OpenPower);
+        app.activate(&Act::Power(3));
+        assert!(matches!(
+            app.take_system_cmd(),
+            Some(SystemCmd::PowerTo("off"))
+        ));
+
+        // closing it without choosing leaves the device alone
+        app.activate(&Act::OpenPower);
+        app.activate(&Act::ClosePower);
+        assert!(!app.st.show_power);
+        assert!(app.take_system_cmd().is_none());
+
+        // leaving the page closes it too
+        app.activate(&Act::OpenPower);
+        app.goto("home");
+        assert!(!app.st.show_power);
+    }
+
+    #[test]
+    fn a_power_target_is_refused_on_the_host() {
+        let mut app = App::new();
+        app.goto("settings");
+        app.activate(&Act::OpenPower);
+        app.activate(&Act::Power(0));
+        assert!(app.take_system_cmd().is_none());
+        // the panel stays up: the toast says why, and the target is still there
+        // to pick once the app runs on a phone
+        assert!(app.st.show_power);
     }
 
     #[test]
@@ -2955,16 +3097,61 @@ mod tests {
 
         app.activate(&Act::CloseUsb);
         assert!(!app.st.show_usb);
-        app.activate(&Act::Tool(7));
+        app.activate(&Act::Tool(3));
         app.goto("home");
         assert!(!app.st.show_usb);
+    }
+
+    #[test]
+    fn the_storage_tile_opens_the_overview_and_asks_for_fresh_numbers() {
+        let mut app = App::new();
+        app.goto("tools");
+        app.activate(&Act::Tool(7));
+        assert!(app.st.show_storage);
+        assert!(app.take_storage_scan());
+
+        app.set_storage(vec![vela_host::storage::Entry {
+            kind: vela_host::storage::Kind::Data,
+            name: "userdata".into(),
+            fstype: "f2fs".into(),
+            size: 238_446_161_920,
+            used: Some(1024),
+            mount: Some("/data".into()),
+        }]);
+        assert_eq!(app.st.storage.len(), 1);
+        assert_eq!(app.st.storage[0].kind, StorageKind::Data);
+        assert_eq!(app.st.storage[0].mount.as_deref(), Some("/data"));
+        assert!(app.st.storage_error.is_none());
+
+        app.activate(&Act::CloseStorage);
+        assert!(!app.st.show_storage);
+
+        // leaving the page closes the overlay, so it never reappears stale
+        app.activate(&Act::Tool(7));
+        app.goto("home");
+        assert!(!app.st.show_storage);
+    }
+
+    #[test]
+    fn a_storage_read_that_failed_says_why_and_shows_no_rows() {
+        let mut app = App::new();
+        app.goto("tools");
+        app.activate(&Act::Tool(7));
+        app.set_storage_error("no /proc/mounts".into());
+        assert!(app.st.storage.is_empty());
+        assert_eq!(app.st.storage_error.as_deref(), Some("no /proc/mounts"));
+
+        // asking again clears the error before the phone answers
+        app.activate(&Act::StorageScan);
+        assert!(app.st.storage_error.is_none());
+        assert!(app.take_storage_scan());
     }
 
     #[test]
     fn usb_switch_is_refused_on_the_host_and_without_a_mode() {
         let mut app = App::new();
         app.goto("tools");
-        app.activate(&Act::Tool(7));
+        app.activate(&Act::Tool(3));
         app.set_usb_scan(vec!["adb".into()], "none".into(), false);
         app.activate(&Act::UsbApply);
         assert_eq!(app.take_usb_cmd(), None);
@@ -2973,7 +3160,7 @@ mod tests {
         let mut app = App::new();
         app.enable_system_commands();
         app.goto("tools");
-        app.activate(&Act::Tool(7));
+        app.activate(&Act::Tool(3));
         app.set_usb_scan(Vec::new(), "none".into(), false);
         app.activate(&Act::UsbApply);
         assert_eq!(app.take_usb_cmd(), None);

@@ -11,10 +11,53 @@ use crate::{icons, Weight};
 const LIST_TOP: f32 = 156.0;
 const LIST_ROW: f32 = 27.0;
 
+/// The power panel: four full-width targets, spaced so a thumb cannot pick two.
+const POWER_ROW: f32 = 56.0;
+const POWER_ROWS: usize = 4;
+
+fn power_sheet_h() -> f32 {
+    104.0 + POWER_ROW * POWER_ROWS as f32
+}
+
+fn power_top() -> f32 {
+    (SCREEN_H - power_sheet_h()) * 0.5
+}
+
+fn power_row_y(i: usize) -> f32 {
+    power_top() + 84.0 + POWER_ROW * i as f32
+}
+
+/// What the target at an index does, and what it is called.
+fn power_label(i: usize, lang: Lang) -> (&'static str, &'static str) {
+    match i {
+        0 => (pick(lang, "重启到系统", "reboot to system"), "Android"),
+        1 => (
+            pick(lang, "重启到 bootloader", "reboot to bootloader"),
+            "fastboot",
+        ),
+        2 => (pick(lang, "重启到 recovery", "reboot to recovery"), "Vela"),
+        _ => (pick(lang, "关机", "power off"), ""),
+    }
+}
+
 pub fn hits(st: &State, _lang: Lang) -> Vec<Hit> {
     let mut v = Vec::new();
     if st.wifi.show {
         return crate::screens::wifi::hits(st);
+    }
+    if st.show_power {
+        v.push(Hit::new(0.0, 0.0, SCREEN_W, SCREEN_H, 0.0, Act::ClosePower));
+        for i in 0..POWER_ROWS {
+            v.push(Hit::new(
+                MARGIN + 8.0,
+                power_row_y(i),
+                SCREEN_W - MARGIN * 2.0 - 16.0,
+                POWER_ROW,
+                RADIUS_SM,
+                Act::Power(i as u8),
+            ));
+        }
+        return crate::action::with_nav(v);
     }
     if st.show_timezone {
         v.push(Hit::new(
@@ -42,7 +85,7 @@ pub fn hits(st: &State, _lang: Lang) -> Vec<Hit> {
         let act = match i {
             0 => Act::ToggleLang,
             1 => Act::OpenWifi,
-            3 => Act::Reboot,
+            3 => Act::OpenPower,
             _ => Act::Setting(i),
         };
         v.push(Hit::new(
@@ -170,6 +213,64 @@ pub fn draw(c: &mut Canvas, st: &State, lang: Lang) {
     );
 
     widgets::nav(c, lang, 4);
+
+    if st.show_power {
+        power(c, st, lang);
+    }
+}
+
+/// The power panel. It dims the page instead of replacing it, so the operator
+/// keeps seeing where they were when they decide to reboot or shut down.
+fn power(c: &mut Canvas, st: &State, lang: Lang) {
+    c.rect(0.0, 0.0, SCREEN_W, SCREEN_H, Rgba::rgba(0, 0, 0, 190));
+    let x = MARGIN;
+    let w = SCREEN_W - MARGIN * 2.0;
+    let top = power_top();
+    widgets::card(c, x, top, w, power_sheet_h());
+
+    c.text(
+        pick(lang, "电源", "POWER"),
+        x + 16.0,
+        top + 34.0,
+        9.5,
+        Weight::Mono,
+        TEXT_MUTED,
+        1.2,
+    );
+    c.text_right(
+        pick(lang, "点按空白处取消", "tap outside to cancel"),
+        x + w - 16.0,
+        top + 34.0,
+        8.5,
+        Weight::Mono,
+        TEXT_FAINT,
+        0.0,
+    );
+    widgets::divider(c, x + 16.0, top + 54.0, w - 32.0);
+
+    for i in 0..POWER_ROWS {
+        let y = power_row_y(i);
+        let last = i + 1 == POWER_ROWS;
+        let tint = if last { RED } else { TEXT };
+        if i > 0 {
+            widgets::divider(c, x + 16.0, y - 4.0, w - 32.0);
+        }
+        let (label, sub) = power_label(i, lang);
+        c.text(label, x + 16.0, y + 22.0, 13.0, Weight::Medium, tint, 0.0);
+        if !sub.is_empty() {
+            c.text_right(
+                sub,
+                x + w - 16.0,
+                y + 22.0,
+                8.5,
+                Weight::Mono,
+                TEXT_FAINT,
+                0.6,
+            );
+        }
+    }
+
+    let _ = st;
 }
 
 fn timezone_picker(c: &mut Canvas, st: &State, lang: Lang) {

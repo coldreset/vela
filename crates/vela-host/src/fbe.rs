@@ -94,6 +94,8 @@ pub struct Report {
     pub mount_point: Option<String>,
     /// True once the read-only mount succeeded.
     pub mounted: bool,
+    /// True when the TA asked for an upgrade and we stored a new blob.
+    pub upgraded: bool,
 }
 
 impl Report {
@@ -112,6 +114,9 @@ impl Report {
         ];
         if !self.sealed.is_empty() {
             out.push(format!("卷密钥 blob {} 字节", self.sealed.len()));
+        }
+        if self.upgraded {
+            out.push("TA 要求升级 · 新 blob 已存成 keymaster_key_blob_upgraded".to_string());
         }
         if !self.material.is_empty() {
             out.push(format!("内核材料 {} 字节", self.material.len()));
@@ -247,6 +252,7 @@ pub fn mount_target() -> &'static str {
 /// device again while it is still mounted fails with `EBUSY`, so the mount has
 /// to go first. Only a mount of `vela_data` is touched — `/data` mounted from
 /// the real device is somebody else's business.
+#[cfg_attr(not(unix), allow(dead_code))]
 fn our_mount(mounts: &str) -> Option<String> {
     mounts.lines().find_map(|line| {
         let mut fields = line.split_whitespace();
@@ -315,9 +321,18 @@ mod phone {
             .map_err(|why| Failure::Unsupported(why.zh()))?;
 
         let handle = km41::service().map_err(Failure::KeyService)?;
-        report.sealed =
-            km41::decrypt_with_keystore(handle, &blob, &report.app_id, &keys.encrypted_key)
+        let (sealed, upgraded) =
+            km41::unseal_with_upgrade(handle, &blob, &report.app_id, &keys.encrypted_key)
                 .map_err(Failure::Unseal)?;
+        if let Some(new_blob) = upgraded {
+            // vold 也是这么做的：升级过的 blob 单独存一份，原来的
+            // `keymaster_key_blob` 一个字节都不动（回滚时还用得上）。
+            report.upgraded = true;
+            let path = dir.join("keymaster_key_blob_upgraded");
+            std::fs::write(&path, &new_blob)
+                .map_err(|why| Failure::Unseal(format!("{} 写不进去：{why}", path.display())))?;
+        }
+        report.sealed = sealed;
         if stage == Stage::Unseal {
             return Ok(report);
         }
@@ -482,6 +497,7 @@ mod tests {
             head: Some(F2FS_MAGIC),
             mount_point: Some(MOUNT_POINT.to_string()),
             mounted: true,
+            upgraded: false,
         };
         let lines = report.lines();
         assert!(lines[0].contains("nopassword"));

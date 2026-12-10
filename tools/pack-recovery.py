@@ -56,7 +56,7 @@ LAUNCHER = """#!/system/bin/sh
 # Vela launcher. A recovery boot has no terminal and often no adb, so every
 # fact that explains a black screen goes into a log the next boot can read.
 export VELA_FONTS_DIR=/vela/fonts
-VELA_ARGS="--run --seconds 0"
+VELA_ARGS="--run --seconds 0 --touch-debug"
 LOG=/metadata/vela/vela-boot.log
 mkdir -p /metadata/vela 2>/dev/null
 {

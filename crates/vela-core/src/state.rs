@@ -83,9 +83,35 @@ pub struct FsckTarget {
     pub mounted: bool,
 }
 
+/// What a storage row is, which decides where it sits in the list.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum StorageKind {
+    /// The encrypted `/data` volume.
+    Data,
+    /// A volume that only exists as a device-mapper target (dynamic partitions).
+    Logical,
+    /// A plain partition from the GPT.
+    Physical,
+}
+
+/// One line of the storage overview.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct StorageRow {
+    pub kind: StorageKind,
+    /// Partition or mapper name, e.g. `userdata`, `system_a`.
+    pub name: String,
+    /// Filesystem the volume reports, empty when it says nothing.
+    pub fstype: String,
+    /// Size of the block device in bytes.
+    pub size: u64,
+    /// Bytes in use, `None` when the volume is not mounted and cannot be asked.
+    pub used: Option<u64>,
+    /// Where it is mounted, `None` when it is not.
+    pub mount: Option<String>,
+}
+
 /// Rows of the backup list that fit on one page.
 pub const BACKUP_PAGE: usize = 7;
-
 /// One partition that could be dumped into `/data/vela/backup`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct BackupPart {
@@ -473,6 +499,8 @@ pub struct State {
     /// so Vela keeps its own choice in `/metadata/vela/timezone`.
     pub timezone: Cow<'static, str>,
     pub show_timezone: bool,
+    /// Power panel opened from Settings: where the device boots next, or off.
+    pub show_power: bool,
     /// Read-only file browser opened from Tools.
     pub show_files: bool,
     pub files_path: Cow<'static, str>,
@@ -515,6 +543,12 @@ pub struct State {
 
     /// `/data` unlock overlay opened from Tools.
     pub show_fbe: bool,
+
+    /// Storage overview overlay opened from Tools.
+    pub show_storage: bool,
+    /// One row per volume worth showing, already ordered by the phone.
+    pub storage: Vec<StorageRow>,
+    pub storage_error: Option<String>,
 
     /// Backup / restore overlay opened from Tools.
     pub show_backup: bool,
@@ -880,9 +914,9 @@ impl State {
                     accent: 2,
                 },
                 Tool {
-                    icon: Icon::Adb,
-                    title: Txt::new("ADB 服务", "ADB"),
-                    sub: Txt::new("启停 · 模式", "start, stop, mode"),
+                    icon: Icon::Usb,
+                    title: Txt::new("USB 连接", "USB link"),
+                    sub: Txt::new("ADB · 功能组合", "ADB, functions"),
                     badge: Txt::new("", ""),
                     accent: 0,
                 },
@@ -908,9 +942,9 @@ impl State {
                     accent: 0,
                 },
                 Tool {
-                    icon: Icon::Usb,
-                    title: Txt::new("USB 模式", "USB mode"),
-                    sub: Txt::new("切换并回读", "switch and verify"),
+                    icon: Icon::Storage,
+                    title: Txt::new("存储概览", "Storage"),
+                    sub: Txt::new("容量 · 挂载点", "sizes, mounts"),
                     badge: Txt::new("", ""),
                     accent: 1,
                 },
@@ -921,6 +955,7 @@ impl State {
             show_kernel_log: false,
             timezone: "UTC".into(),
             show_timezone: false,
+            show_power: false,
             show_files: false,
             files_path: "/".into(),
             files: Vec::new(),
@@ -944,6 +979,9 @@ impl State {
             fsck_exit: None,
             fsck_error: None,
             show_fbe: false,
+            show_storage: false,
+            storage: Vec::new(),
+            storage_error: None,
             show_backup: false,
             backup_restore: false,
             backup_parts: Vec::new(),
@@ -993,7 +1031,7 @@ impl State {
                 Setting {
                     icon: Icon::Power,
                     title: Txt::new("重启设备", "Reboot device"),
-                    value: Txt::new("立即重启", "reboot now"),
+                    value: Txt::new("系统 · 引导器 · 关机", "system, boot, off"),
                     toggle: None,
                 },
             ],

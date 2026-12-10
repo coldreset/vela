@@ -42,6 +42,7 @@ pub mod release;
 pub mod sha256;
 pub mod sha512;
 pub mod sig;
+pub mod storage;
 pub mod term;
 pub mod triage;
 pub mod wifi;

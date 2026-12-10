@@ -2165,6 +2165,52 @@ pub fn execute(cmd: SystemCmd) -> Result<(), String> {
             reboot_now()
         }
         SystemCmd::Reboot => reboot_now(),
+        SystemCmd::PowerTo(target) => reboot_to(target),
+    }
+}
+
+/// Reboot to a named target, or power off.
+///
+/// `reboot` from toybox understands the target words, which is what a recovery
+/// has; the syscall is the fallback for a restart or a power-off when even that
+/// binary is missing (`reboot(2)` is not exported by Android's libc).
+fn reboot_to(target: &str) -> Result<(), String> {
+    if target != "off" {
+        for (program, args) in [
+            ("su", &["-c", &format!("reboot {target}")][..]),
+            ("/system/bin/reboot", &[target][..]),
+        ] {
+            if let Ok(out) = std::process::Command::new(program).args(args).output() {
+                if out.status.success() {
+                    return Ok(());
+                }
+            }
+        }
+        if target != "system" {
+            return Err(format!("no reboot binary accepted '{target}'"));
+        }
+    }
+    let cmd = if target == "off" {
+        libc::LINUX_REBOOT_CMD_POWER_OFF
+    } else {
+        libc::LINUX_REBOOT_CMD_RESTART
+    };
+    let rc = unsafe {
+        libc::syscall(
+            libc::SYS_reboot,
+            libc::LINUX_REBOOT_MAGIC1,
+            libc::LINUX_REBOOT_MAGIC2,
+            cmd,
+            std::ptr::null::<libc::c_void>(),
+        )
+    };
+    if rc == 0 {
+        Ok(())
+    } else {
+        Err(format!(
+            "reboot syscall failed: {}",
+            std::io::Error::last_os_error()
+        ))
     }
 }
 

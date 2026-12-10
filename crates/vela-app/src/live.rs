@@ -655,39 +655,49 @@ fn findings(dev: &DeviceSpec, slot: &str) -> Vec<TriageCheck> {
 
     for f in t.findings.iter() {
         match f.code {
-            "super_space" => problems.push(TriageCheck {
-                level: Level::Warn,
-                title: Txt::new("动态分区空间不足", "dynamic partition is nearly full"),
-                detail: Txt::owned(
-                    format!(
-                        "super 只剩 {}，下次整包更新会失败。",
-                        human_size(dev.super_free)
+            // The rule decides the verdict; this function only turns it into
+            // bilingual copy. Anything the rule called Ok is a check that
+            // passed, so it must not show up as a problem here — otherwise a
+            // healthy device would be told its super is nearly full.
+            "super_space" if matches!(f.level, triage::Level::Warn | triage::Level::Err) => {
+                problems.push(TriageCheck {
+                    level: Level::Warn,
+                    title: Txt::new("动态分区空间不足", "dynamic partition is nearly full"),
+                    detail: Txt::owned(
+                        format!(
+                            "super 只剩 {}，下次整包更新会失败。",
+                            human_size(dev.super_free)
+                        ),
+                        format!(
+                            "super has {} left, the next full OTA will fail.",
+                            human_size(dev.super_free)
+                        ),
                     ),
-                    format!(
-                        "super has {} left, the next full OTA will fail.",
-                        human_size(dev.super_free)
+                    evidence: Txt::same(format!(
+                        "super · 空闲 {} / {}",
+                        human_size(dev.super_free),
+                        human_size(super_total)
+                    )),
+                })
+            }
+            "super_space" => passed.push("super_space"),
+            "avb" if matches!(f.level, triage::Level::Warn | triage::Level::Err) => {
+                problems.push(TriageCheck {
+                    level: Level::Warn,
+                    title: Txt::new("AVB 校验已关闭", "vbmeta verification is off"),
+                    detail: Txt::new(
+                        "为写入第三方补丁关闭了 AVB，OTA 前必须恢复。",
+                        "AVB was turned off to flash a third-party patch; restore it before an OTA.",
                     ),
-                ),
-                evidence: Txt::same(format!(
-                    "super · 空闲 {} / {} · 预留 2%",
-                    human_size(dev.super_free),
-                    human_size(super_total)
-                )),
-            }),
-            "avb" => problems.push(TriageCheck {
-                level: Level::Warn,
-                title: Txt::new("AVB 校验已关闭", "vbmeta verification is off"),
-                detail: Txt::new(
-                    "为写入第三方补丁关闭了 AVB，OTA 前必须恢复。",
-                    "AVB was turned off to flash a third-party patch; restore it before an OTA.",
-                ),
-                evidence: Txt::same(format!(
-                    "vbmeta_{slot} · flags {} · disable-verity",
-                    dev.vbmeta_flags
-                        .map(|flags| format!("0x{flags:x}"))
-                        .unwrap_or_else(|| "?".to_string())
-                )),
-            }),
+                    evidence: Txt::same(format!(
+                        "vbmeta_{slot} · flags {} · disable-verity",
+                        dev.vbmeta_flags
+                            .map(|flags| format!("0x{flags:x}"))
+                            .unwrap_or_else(|| "?".to_string())
+                    )),
+                })
+            }
+            "avb" => passed.push("avb"),
             "bootcount" if f.level != triage::Level::Ok => problems.push(TriageCheck {
                 level: Level::Warn,
                 title: Txt::new("开机计数接近回退", "boot count is close to rollback"),
@@ -707,7 +717,31 @@ fn findings(dev: &DeviceSpec, slot: &str) -> Vec<TriageCheck> {
                 )),
             }),
             "bootcount" => passed.push("bootcount"),
+            "slots" if f.level != triage::Level::Ok => problems.push(TriageCheck {
+                level: Level::Warn,
+                title: Txt::new("槽位配置矛盾", "slot layout contradicts itself"),
+                detail: Txt::owned(
+                    format!(
+                        "标记为 A/B，但只报告了 {} 个槽位；先别写入。",
+                        dev.slots
+                    ),
+                    format!(
+                        "Marked A/B but reports {} slot(s); hold off on writing.",
+                        dev.slots
+                    ),
+                ),
+                evidence: Txt::same(format!("slots={} · ab={}", dev.slots, dev.ab)),
+            }),
             "slots" => passed.push("slots"),
+            "fbe" if f.level != triage::Level::Ok => problems.push(TriageCheck {
+                level: Level::Warn,
+                title: Txt::new("userdata 未加密", "userdata is not encrypted"),
+                detail: Txt::new(
+                    "可以在不清数据的情况下改分区，但设备丢失即数据泄露。",
+                    "Partitions can be changed without wiping, but a lost device leaks its data.",
+                ),
+                evidence: Txt::same("userdata · fstab 无 forceencrypt".to_string()),
+            }),
             "fbe" => passed.push("fbe"),
             _ => {}
         }
@@ -719,7 +753,11 @@ fn findings(dev: &DeviceSpec, slot: &str) -> Vec<TriageCheck> {
         return problems;
     }
     if !problems.is_empty() && !passed.is_empty() {
-        let names = passed.join(" · ");
+        let names = passed
+            .iter()
+            .map(|code| if *code == "super_space" { "super" } else { *code })
+            .collect::<Vec<_>>()
+            .join(" · ");
         problems.push(TriageCheck {
             level: Level::Ok,
             title: Txt::owned(
@@ -727,8 +765,8 @@ fn findings(dev: &DeviceSpec, slot: &str) -> Vec<TriageCheck> {
                 format!("{} other checks passed", passed.len()),
             ),
             detail: Txt::new(
-                "槽位、开机计数与加密都在预期状态，没有需要动手的地方。",
-                "Slots, boot count and encryption are all where they should be.",
+                "其余检查都在预期范围，没有需要动手的地方。",
+                "The rest of the checks are in range; nothing needs doing.",
             ),
             evidence: Txt::owned(format!("{names} · 只读"), format!("{names} · read only")),
         });
@@ -948,6 +986,29 @@ pub fn plan_markdown(st: &State, lang: Lang) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The triage page must echo the rule's verdict, not assume every rule that
+    /// fired is a problem: a device with 2 GiB free in `super` and AVB on was
+    /// being told its super was nearly full.
+    #[test]
+    fn a_healthy_device_is_not_told_its_super_is_full() {
+        let mut dev = vela_host::device::demo_nezha();
+        dev.super_free = 2 * 1024 * 1024 * 1024;
+        dev.avb = true;
+
+        let mut st = State::mock();
+        refresh(&mut st, &dev);
+
+        let titles: Vec<String> = st.triage.iter().map(|c| c.title.zh.to_string()).collect();
+        assert!(
+            !titles.iter().any(|t| t.contains("动态分区空间不足")),
+            "{titles:?}"
+        );
+        assert!(
+            !titles.iter().any(|t| t.contains("AVB 校验已关闭")),
+            "{titles:?}"
+        );
+    }
 
     #[test]
     fn mars_fixture_drives_the_home_card() {

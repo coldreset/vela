@@ -382,13 +382,42 @@ python tools/pixdiff.py                    # 手机 vs 主机渲染的像素差�
 `crates/vela-init`（自定义 PID1）**已删除**（2026-12-09，A 路线早已放弃）；
 它在 Windows 宿主上编不过，所以 `cargo test --workspace` 会失败——用上面这条定向命令代替。
 
+### 预览图怎么重生成（改过界面就要做）
+
+README 与 `docs/index.html` 上的图来自真机帧缓冲，不是设计稿。改过任何页面之后：
+
+```bash
+# 1. 交叉编译（Windows 宿主）
+cargo build -p vela-drm --release --locked --target aarch64-unknown-linux-musl
+# 2. 手机上（需要 root）逐页重画并拉回，覆盖 assets/preview
+tools/render-previews.sh            # 多台设备时 -s <序列号>
+# 3. 语法检查 + 看图有没有跑偏
+node --check docs/app.js
+```
+
+脚本做四件事：推 `vela-drm` 与四个字体到 `/data/local/tmp` → 用
+`--frame` 把 11 页各画一帧到帧缓冲再读回 PNG → 拉回 `.adb-tmp/prev/` →
+把 11 张页面图覆盖进 `assets/preview/`。四个浮层的图（`panel_usb` /
+`panel_storage` / `panel_fbe` / `panel_power`）只留在 `.adb-tmp/prev/`，不入库。
+
+两条容易踩的：
+
+- **字体不在仓库里**（MiSans 许可不允许改编子集），脚本会依次找
+  `assets/fonts/` 与 `../vela/assets/fonts/`；都不在就明确报缺哪一个。
+- **`--page` 认 11 个页面，`--show` 认 `usb` / `storage` / `fbe` / `power` 四个浮层。**
+  2026-12-11 之前 `--page` 只认 6 个，剩下五个会静默落到首页（抓出来两张一样的图）。
+
+这一步在 Android 里就能跑（`su -c` 下用 `--frame` 走 fbdev），不需要进
+recovery、也不需要 `fastboot boot`；只有需要看"recovery 里真实的样子"时才另说。
+
 ### 脚本清单（`tools/`）
 
 `rgba2png.py`、
 `pixdiff.py`、`rangeserve.py`（带 Range 的测试服务器）、
 `bootimage.py` / `cpio.py` / `pack-recovery.py`（recovery 镜像打包）、
 `probe-parts.sh` / `probe-super.sh`（手机分区侦查）、`probe-device.py`（把任意 adb 手机读成 Vela TOML 画像）、
-`dsu-install.py`（校验并安装 GSI 到 DSU）。
+`dsu-install.py`（校验并安装 GSI 到 DSU）、
+`render-previews.sh`（用真机帧缓冲重画 `assets/preview/*.png`）。
 
 ---
 

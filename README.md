@@ -73,7 +73,7 @@ Vela 不做"一键刷机"式的黑箱。它先读，再问，最后才写：
 （原因见[字体与许可](#字体与许可)）。
 
 ```bash
-# 281 个测试，不接设备
+# 285 个测试，不接设备
 cargo test -q --workspace
 
 # 手机二进制（静态链接 aarch64）
@@ -157,7 +157,8 @@ crates/vela-host     设备模型、包识别、写入计划、写入器、诊�
 crates/vela-drm      手机侧：DRM/KMS 输出与 evdev 输入
 crates/vela-cli      命令行：inspect / plan / apply / triage / recipe / fetch / update
 tools/               设备探测、recovery 打包、像素比对
-docs/                交接文档、路线图、网页版界面预览
+docs/                交接文档、路线图、实验笔记、网页版界面预览
+profiles/            机型描述（分区表、加密方式、哪些分区永不写）
 ```
 
 界面遵循两条规矩：**数值照实显示；做不了的事要写明原因。**
@@ -165,11 +166,14 @@ docs/                交接文档、路线图、网页版界面预览
 ## 文档
 
 - [`docs/HANDOVER.md`](docs/HANDOVER.md) — 整体交接：所有功能、真假分级、真机实测、踩过的坑。
-- [`docs/roadmap.md`](docs/roadmap.md) — 路线图与差异化设计。
-- [`docs/fbe-notes.md`](docs/fbe-notes.md) — `/data` 上有哪三层钥匙、失败判据、按现象定位卡在哪层。
-- [`docs/notes/fbe-data-key.md`](docs/notes/fbe-data-key.md) — 真机验证过的那条解密链：五个密钥文件、appId 推导、keymaster 三步调用、`dm-default-key` 三个 feature、界面怎么显示结果。
-- [`docs/notes/hidl-wire.md`](docs/notes/hidl-wire.md) — HIDL over hwbinder 的线格式：令牌、对象表、`hidl_vec`/`hidl_string`、`KeyParameter`、事务码。
-- [`docs/index.html`](docs/index.html) — 互动版界面预览（11 页，点得动，HTML 复刻）。
+- [`docs/roadmap.md`](docs/roadmap.md) — 路线图：三条主线（可撤销 / 可诊断 / 可复现）与阶段表。
+- [`docs/fbe-notes.md`](docs/fbe-notes.md) — 机制笔记：`/data` 上叠着哪几层钥匙、失败现象怎么判、什么条件下才解得开。
+- [`docs/notes/fbe-data-key.md`](docs/notes/fbe-data-key.md) — 本项目真机跑通的那条解密链：五个密钥文件、appId 推导、keymaster 三步调用、`dm-default-key` 三个 feature、界面怎么显示结果。
+- [`docs/notes/hidl-wire.md`](docs/notes/hidl-wire.md) — HIDL over hwbinder 的线格式：令牌、对象表、`hidl_vec`/`hidl_string`、`KeyParameter`、事务码，以及排错用的判据。
+- [`docs/notes/device-experiments.md`](docs/notes/device-experiments.md) — 真机实验记录：每次读到的原始数值与由此得出的结论。
+- [`docs/porting.md`](docs/porting.md) — 换一台机型要改哪里：profile 字段、探测顺序、哪些能自动读、哪些必须手填。
+- [`profiles/mars.profile`](profiles/mars.profile) — 已适配机型（Xiaomi 11 Pro / mars）的机器描述。
+- [`docs/index.html`](docs/index.html) — 浏览器版界面预览（11 页，点得动，HTML 复刻）。
 - [`THIRD_PARTY.md`](THIRD_PARTY.md) — 全部第三方依赖与许可。
 
 ## 参与贡献

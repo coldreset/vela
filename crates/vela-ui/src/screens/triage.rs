@@ -26,7 +26,7 @@ pub fn hits(st: &State, _lang: Lang) -> Vec<Hit> {
             Act::Note(item.title.clone()),
         ));
     }
-    v.push(Hit::new(x, 612.0, 132.0, 42.0, 21.0, Act::Export));
+    v.push(Hit::new(x, 612.0, 132.0, 42.0, 21.0, Act::ExportTriage));
     crate::action::with_nav(v)
 }
 
@@ -238,15 +238,22 @@ fn footer(c: &mut Canvas, st: &State, lang: Lang) {
         pick(lang, "导出报告", "Export report"),
         TEXT_MUTED,
     );
-    c.text_right(
-        pick(lang, "4.2 KB · markdown", "4.2 KB · markdown"),
-        x + w,
-        y + 26.0,
-        9.0,
-        Weight::Mono,
-        TEXT_FAINT,
-        0.6,
-    );
+    // the number is the file that was really written, not a guess: before the
+    // first tap the line says what the tap will do
+    let wrote = match (st.export_bytes, st.export_path.as_deref()) {
+        (Some(bytes), Some(path)) => format!(
+            "{} · {}",
+            vela_core::human_size(bytes),
+            path.rsplit('/').next().unwrap_or(path)
+        ),
+        _ => pick(
+            lang,
+            "点按写入文件 · markdown",
+            "tap to write a file · markdown",
+        )
+        .to_string(),
+    };
+    c.text_right(&wrote, x + w, y + 26.0, 9.0, Weight::Mono, TEXT_FAINT, 0.6);
 
     let note = pick(
         lang,

@@ -79,6 +79,14 @@ pub enum SystemCmd {
     PowerTo(&'static str),
 }
 
+/// One report the phone-side runner has to write to disk.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Export {
+    /// File stem: `triage` or `plan`.
+    pub stem: String,
+    pub text: String,
+}
+
 /// One filesystem check the phone-side runner has to carry out.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct FsckCmd {
@@ -116,8 +124,9 @@ pub struct App {
     pub page: &'static str,
     /// Write progress in 0..1 while the progress page is running.
     pub install: Option<f32>,
-    /// Set when the user asked for an export; the host clears it after saving.
-    pub export: Option<String>,
+    /// Set when the user asked for an export; the phone-side runner takes it,
+    /// writes the file and reports the path back.
+    pub export: Option<Export>,
     /// Milliseconds spent in the "verifying" step of the active download.
     pub verify_ms: f32,
     /// True on the phone build; the host preview can show the page but not run it.
@@ -223,6 +232,50 @@ impl App {
 
     pub fn take_system_cmd(&mut self) -> Option<SystemCmd> {
         self.pending.take()
+    }
+
+    /// Hand a report to the phone-side runner. The page keeps saying "tap to
+    /// write a file" until the runner reports the real path back.
+    fn start_export(&mut self, stem: &str, text: String) {
+        if !self.system_cmds {
+            self.toast_s(
+                "导出只在手机上执行".to_string(),
+                "exports only run on the phone".to_string(),
+                Level::Warn,
+            );
+            return;
+        }
+        self.st.export_path = None;
+        self.st.export_bytes = None;
+        self.export = Some(Export {
+            stem: stem.to_string(),
+            text,
+        });
+    }
+
+    pub fn take_export(&mut self) -> Option<Export> {
+        self.export.take()
+    }
+
+    /// The file is on disk: show where, and how big it really is.
+    pub fn set_export_saved(&mut self, path: String, bytes: u64) {
+        self.toast_s(
+            format!("报告已写入 {path}"),
+            format!("report written to {path}"),
+            Level::Ok,
+        );
+        self.st.export_path = Some(path);
+        self.st.export_bytes = Some(bytes);
+    }
+
+    pub fn set_export_failed(&mut self, why: String) {
+        self.st.export_path = None;
+        self.st.export_bytes = None;
+        self.toast_s(
+            format!("写不进报告：{why}"),
+            format!("could not write the report: {why}"),
+            Level::Err,
+        );
     }
 
     /// The phone binary lists this directory and feeds the result back through
@@ -2331,8 +2384,13 @@ impl App {
                 }
             }
             Act::ToggleLang => self.toggle_lang(),
+            Act::ExportTriage => {
+                let text = live::triage_markdown(&self.st, self.lang);
+                self.start_export("triage", text);
+            }
             Act::Export => {
-                self.export = Some(live::plan_markdown(&self.st, self.lang));
+                let text = live::plan_markdown(&self.st, self.lang);
+                self.start_export("plan", text);
                 self.toast(
                     Txt::new(
                         "计划已生成 · 可以存成文件",
@@ -2880,6 +2938,58 @@ mod tests {
         app.activate(&Act::Tool(5));
         app.goto("home");
         assert!(!app.st.show_fsck);
+    }
+
+    /// The triage page's button is not the plan page's button: it must hand the
+    /// runner a triage document, and the page must keep saying "tap to write"
+    /// until the runner reports a real path back.
+    #[test]
+    fn the_triage_button_writes_a_triage_report_not_a_plan() {
+        let mut app = App::new();
+        app.enable_system_commands();
+        app.goto("triage");
+        assert!(app.st.export_bytes.is_none());
+
+        app.activate(&Act::ExportTriage);
+        let export = app.take_export().expect("a report was handed over");
+        assert_eq!(export.stem, "triage");
+        assert!(
+            export.text.starts_with("# Vela · 诊断报告"),
+            "{}",
+            export.text
+        );
+        assert!(export.text.contains("## 诊断结果"));
+        // still nothing on disk, so the page cannot claim a size
+        assert!(app.st.export_bytes.is_none());
+
+        app.set_export_saved("/tmp/vela-logs/triage-20261211-0612.md".into(), 4096);
+        assert_eq!(app.st.export_bytes, Some(4096));
+        assert_eq!(
+            app.st.export_path.as_deref(),
+            Some("/tmp/vela-logs/triage-20261211-0612.md")
+        );
+    }
+
+    /// The plan page keeps its own document; the two must not be swapped.
+    #[test]
+    fn the_plan_button_still_exports_the_plan() {
+        let mut app = App::new();
+        app.enable_system_commands();
+        app.goto("plan");
+        app.activate(&Act::Export);
+        let export = app.take_export().expect("a plan was handed over");
+        assert_eq!(export.stem, "plan");
+        assert!(export.text.contains("写入预演"), "{}", export.text);
+    }
+
+    /// A host preview has no disk to write to and no runner to do it.
+    #[test]
+    fn an_export_is_refused_on_the_host() {
+        let mut app = App::new();
+        app.goto("triage");
+        app.activate(&Act::ExportTriage);
+        assert!(app.take_export().is_none());
+        assert!(app.st.export_bytes.is_none());
     }
 
     fn backup_app() -> App {

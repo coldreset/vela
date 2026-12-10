@@ -1210,6 +1210,114 @@ pub fn run() {
         return;
     }
 
+    if has("--fsck") {
+        let Some(name) = value("--fsck") else {
+            eprintln!("vela: --fsck needs a partition name or a block device path");
+            std::process::exit(2);
+        };
+        let repair = has("--repair");
+        // a bare device path is allowed for loop copies and the like; the
+        // filesystem is then read off the header unless --fs says otherwise
+        let (device, fs, label, mounted) = if name.starts_with('/') {
+            let path = std::path::Path::new(&name);
+            let detected = value("--fs").or_else(|| probe::block_fs(path).map(|f| f.to_string()));
+            let Some(fs) = detected else {
+                eprintln!("vela: cannot tell which filesystem {name} holds; pass --fs");
+                std::process::exit(2);
+            };
+            (name.clone(), fs, name.clone(), false)
+        } else {
+            let targets = probe::fsck_targets();
+            let Some(target) = targets.iter().find(|t| t.name == name) else {
+                eprintln!("vela: no filesystem named {name} on this device");
+                for t in targets.iter() {
+                    eprintln!(
+                        "  {:<16} {:<5} {}{}",
+                        t.name,
+                        t.fs,
+                        t.device,
+                        if t.mounted { " (mounted)" } else { "" }
+                    );
+                }
+                std::process::exit(2);
+            };
+            (
+                target.device.clone(),
+                target.fs.clone(),
+                target.name.clone(),
+                target.mounted,
+            )
+        };
+        if mounted {
+            eprintln!("vela: {label} is mounted; nothing may touch it");
+            std::process::exit(2);
+        }
+        if let Err(e) = probe::spawn_fsck(&device, &fs, repair) {
+            eprintln!("fsck refused: {e}");
+            std::process::exit(2);
+        }
+        let started = std::time::Instant::now();
+        loop {
+            if let Some(result) = probe::poll_fsck() {
+                match result {
+                    Ok((code, lines)) => {
+                        for line in lines.iter() {
+                            println!("{line}");
+                        }
+                        println!(
+                            "fsck {} · {} · exit {code} · {:.1} s",
+                            label,
+                            if repair { "repair" } else { "read-only" },
+                            started.elapsed().as_secs_f32()
+                        );
+                        std::process::exit(if code == 0 { 0 } else { 3 });
+                    }
+                    Err(e) => {
+                        eprintln!("fsck failed: {e}");
+                        std::process::exit(2);
+                    }
+                }
+            }
+            if started.elapsed().as_secs() > 300 {
+                eprintln!("fsck: no answer after 300 s");
+                std::process::exit(2);
+            }
+            std::thread::sleep(std::time::Duration::from_millis(100));
+        }
+    }
+
+    if has("--report") {
+        let json = has("--json");
+        let lang = match value("--lang").as_deref() {
+            Some("en") => Lang::En,
+            _ => Lang::Zh,
+        };
+        let mut app = App::with_device(probe::device_spec());
+        app.apply_runtime(&probe::runtime());
+        let text = if json {
+            vela_app::live::triage_json(&app.st, lang)
+        } else {
+            vela_app::live::triage_markdown(&app.st, lang)
+        };
+        // no path means "where the UI puts it", so this flag proves the same
+        // writer the button uses instead of a parallel one
+        let placed = match value("--report") {
+            Some(out) => match std::fs::write(&out, text.as_bytes()) {
+                Ok(()) => Ok((out, text.len() as u64)),
+                Err(e) => Err(format!("write {out}: {e}")),
+            },
+            None => probe::save_report("triage", &text),
+        };
+        match placed {
+            Ok((path, bytes)) => println!("report · {bytes} bytes → {path}"),
+            Err(e) => {
+                eprintln!("vela: {e}");
+                std::process::exit(2);
+            }
+        }
+        return;
+    }
+
     if has("--apply-package") {
         let Some(path) = value("--apply-package") else {
             eprintln!("vela: --apply-package needs an image path");
@@ -1653,6 +1761,12 @@ pub fn run() {
             match result {
                 Ok((code, lines)) => app.set_fsck_output(code, lines),
                 Err(e) => app.set_fsck_error(e),
+            }
+        }
+        if let Some(export) = app.take_export() {
+            match probe::save_report(&export.stem, &export.text) {
+                Ok((path, bytes)) => app.set_export_saved(path, bytes),
+                Err(why) => app.set_export_failed(why),
             }
         }
         if app.take_storage_scan() {

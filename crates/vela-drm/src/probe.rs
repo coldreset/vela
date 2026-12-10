@@ -97,10 +97,7 @@ pub fn device_spec() -> DeviceSpec {
             .or_else(|| props.get("ro.board.platform"))
             .cloned()
             .unwrap_or_default(),
-        firmware: props
-            .get("ro.build.version.incremental")
-            .cloned()
-            .unwrap_or_default(),
+        firmware: firmware_of(&props),
         ab,
         // The cmdline is the weakest witness: a recovery ramdisk can carry
         // `androidboot.virtual_ab=false` while the real device is snapshot
@@ -116,7 +113,11 @@ pub fn device_spec() -> DeviceSpec {
         avb: locked && verified == Some("green"),
         fbe: crypto == Some("file"),
         super_free,
-        data_free: data_space().map(|(_, free)| free).unwrap_or(0),
+        data_free: if data_mounted() {
+            data_space().map(|(_, free)| free).unwrap_or(0)
+        } else {
+            0
+        },
         // The recovery UI reads partitions, it does not write them; the list is
         // what `vela apply --real` consults, and an empty one here is honest.
         never_write: Vec::new(),
@@ -1613,6 +1614,55 @@ pub fn spawn_apply_worker(path: &str) -> Result<(), String> {
 /// ramdisk. The choice is made once per process and reused by every reader, so
 /// `apply.status` is never looked for in a different directory than it was
 /// written to.
+/// Write a report (triage, plan) into [`logs_dir`] and return its path and
+/// size. The name carries a stamp so two exports never overwrite each other.
+pub fn save_report(stem: &str, text: &str) -> Result<(String, u64), String> {
+    let dir = logs_dir();
+    let stamp = date_stamp();
+    let safe: String = stem
+        .chars()
+        .filter(|c| c.is_ascii_alphanumeric() || *c == '-' || *c == '_')
+        .collect();
+    let safe = if safe.is_empty() {
+        "report".to_string()
+    } else {
+        safe
+    };
+    let path = dir.join(format!("{safe}-{stamp}.md"));
+    fs::write(&path, text.as_bytes()).map_err(|e| format!("write {}: {e}", path.display()))?;
+    // prove the bytes are on the medium, not just in the page cache: this is
+    // the file the user is told to keep
+    if let Ok(file) = fs::File::open(&path) {
+        let _ = file.sync_all();
+    }
+    Ok((path.to_string_lossy().into_owned(), text.len() as u64))
+}
+
+/// `YYYYMMDD-HHMM` from whatever `date` the image ships, else epoch seconds.
+fn date_stamp() -> String {
+    for program in ["/system/bin/date", "/sbin/date", "date"] {
+        let mut command = std::process::Command::new(program);
+        command.arg("+%Y%m%d-%H%M");
+        if let Ok(out) = command.output() {
+            if out.status.success() {
+                let text = String::from_utf8_lossy(&out.stdout);
+                let value = text.trim();
+                let ok = value.len() == 13
+                    && value.as_bytes().get(8) == Some(&b'-')
+                    && value.chars().all(|c| c.is_ascii_digit() || c == '-');
+                if ok {
+                    return value.to_string();
+                }
+            }
+        }
+    }
+    let secs = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0);
+    format!("epoch-{secs}")
+}
+
 pub fn logs_dir() -> &'static Path {
     static DIR: OnceLock<PathBuf> = OnceLock::new();
     DIR.get_or_init(|| {
@@ -1813,7 +1863,7 @@ pub fn fsck_targets() -> Vec<FsckTarget> {
     out
 }
 
-fn block_fs(path: &Path) -> Option<&'static str> {
+pub fn block_fs(path: &Path) -> Option<&'static str> {
     let mut file = fs::File::open(path).ok()?;
     let mut head = [0u8; 4096];
     let n = file.read(&mut head).ok()?;
@@ -1877,18 +1927,42 @@ pub fn spawn_fsck(device: &str, fs: &str, repair: bool) -> Result<(), String> {
         (_, true) => vec!["-f".to_string(), "-a".to_string(), device.to_string()],
         (_, false) => vec!["-n".to_string(), device.to_string()],
     };
-    std::thread::spawn(move || {
-        let result = match std::process::Command::new(bin).args(&args).output() {
-            Ok(out) => {
-                let mut text = String::from_utf8_lossy(&out.stdout).to_string();
-                let err = String::from_utf8_lossy(&out.stderr);
-                if !err.trim().is_empty() {
-                    text.push_str(&err);
-                }
-                Ok((out.status.code().unwrap_or(-1), shell_lines(&text)))
+    // e2fsck gives up when the primary superblock is unreadable, and the fix it
+    // suggests (`-b 32768`) is something the operator should not have to type.
+    let is_ext4 = fs == "ext4";
+    let mut tries: Vec<Vec<String>> = vec![args.clone()];
+    if is_ext4 {
+        for (alt, size) in [
+            ("32768", Some("4096")),
+            ("32768", None),
+            ("8193", Some("4096")),
+        ] {
+            let mut a = args.clone();
+            a.insert(a.len() - 1, "-b".to_string());
+            a.insert(a.len() - 1, alt.to_string());
+            if let Some(size) = size {
+                a.insert(a.len() - 1, "-B".to_string());
+                a.insert(a.len() - 1, size.to_string());
             }
-            Err(e) => Err(format!("spawn {bin}: {e}")),
-        };
+            tries.push(a);
+        }
+    }
+    std::thread::spawn(move || {
+        let mut result = run_checker(bin, &tries[0]);
+        if is_ext4 {
+            for args in tries.iter().skip(1) {
+                let lost_superblock = match &result {
+                    Ok((code, lines)) => {
+                        *code != 0 && lines.iter().any(|l| l.contains("super-block"))
+                    }
+                    Err(_) => false,
+                };
+                if !lost_superblock {
+                    break;
+                }
+                result = run_checker(bin, args);
+            }
+        }
         if repair {
             if let Ok((0, _)) = &result {
                 ledger_note("fsck_repair", "tool", &base, None, "", false);
@@ -1900,6 +1974,21 @@ pub fn spawn_fsck(device: &str, fs: &str, repair: bool) -> Result<(), String> {
         FSCK_BUSY.store(false, Ordering::SeqCst);
     });
     Ok(())
+}
+
+/// One checker run: exit code plus the lines it printed.
+fn run_checker(bin: &str, args: &[String]) -> FsckOutcome {
+    match std::process::Command::new(bin).args(args).output() {
+        Ok(out) => {
+            let mut text = String::from_utf8_lossy(&out.stdout).to_string();
+            let err = String::from_utf8_lossy(&out.stderr);
+            if !err.trim().is_empty() {
+                text.push_str(&err);
+            }
+            Ok((out.status.code().unwrap_or(-1), shell_lines(&text)))
+        }
+        Err(e) => Err(format!("spawn {bin}: {e}")),
+    }
 }
 
 /// Take the result of a check that has finished, if one has.
@@ -2492,9 +2581,11 @@ fn sample(include_dsu: bool) -> Runtime {
         .or_else(|| read_first(&["/sys/class/power_supply/usb/online"]))
         .and_then(|s| vela_host::probe::parse_charging(&s));
 
-    if let Some((total, free)) = data_space() {
-        rt.storage_total = Some(total);
-        rt.storage_free = Some(free);
+    if data_mounted() {
+        if let Some((total, free)) = data_space() {
+            rt.storage_total = Some(total);
+            rt.storage_free = Some(free);
+        }
     }
     if let Ok(mem) = fs::read_to_string("/proc/meminfo") {
         if let Some((total, available)) = vela_host::probe::parse_meminfo(&mem) {
@@ -2746,6 +2837,61 @@ fn read_first(paths: &[&str]) -> Option<String> {
         }
     }
     None
+}
+
+/// What the device calls its build. A recovery ramdisk carries its own idea of
+/// `ro.build.version.incremental` (this phone's TWRP answers `7`), so a release
+/// number no Android phone would ever use says we are reading the wrong table,
+/// and the honest answer is nothing at all.
+fn firmware_of(props: &BTreeMap<String, String>) -> String {
+    // Everything in a recovery ramdisk's prop.default describes the recovery
+    // build, not the phone: this one says its fingerprint is
+    // `Xiaomi/twrp_mars/mars:127/...` and its incremental `7`. Recognise that
+    // and report nothing rather than a number that looks like firmware.
+    let looks_like_recovery = [
+        "ro.build.fingerprint",
+        "ro.system.build.fingerprint",
+        "ro.build.display.id",
+        "ro.build.flavor",
+    ]
+    .iter()
+    .filter_map(|key| props.get(*key))
+    .any(|v| v.to_ascii_lowercase().contains("twrp"));
+    let release = props
+        .get("ro.build.version.release")
+        .and_then(|v| v.parse::<u32>().ok())
+        .unwrap_or(0);
+    if looks_like_recovery || release > 20 {
+        return String::new();
+    }
+    for key in [
+        "ro.build.version.incremental",
+        "ro.build.display.id",
+        "ro.build.id",
+    ] {
+        if let Some(v) = props.get(key) {
+            if !v.is_empty() {
+                return v.clone();
+            }
+        }
+    }
+    String::new()
+}
+
+/// Is the real data volume mounted? In a recovery session `/data` is an empty
+/// ramdisk directory, and `statvfs` on that reports the size of RAM, not of the
+/// phone's storage.
+fn data_mounted() -> bool {
+    fs::read_to_string("/proc/mounts")
+        .map(|text| text.lines().any(is_real_data_mount))
+        .unwrap_or(false)
+}
+
+/// `/data` mounted on a real filesystem. A recovery ramdisk may park a tmpfs
+/// there to have somewhere to write, and `statvfs` on that reports RAM.
+fn is_real_data_mount(line: &str) -> bool {
+    let parts: Vec<&str> = line.split_whitespace().collect();
+    parts.len() >= 3 && parts[1] == "/data" && matches!(parts[2], "ext4" | "f2fs")
 }
 
 fn data_space() -> Option<(u64, u64)> {

@@ -177,6 +177,8 @@ pub enum Act {
     ToggleLang,
     /// Export the current report / plan.
     Export,
+    /// Write the triage verdict to a file; `Export` is the plan.
+    ExportTriage,
     /// Pure feedback: nothing changes on disk.
     Note(Txt),
 }

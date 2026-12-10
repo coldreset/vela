@@ -658,10 +658,10 @@ ramdisk 里没有 `init` / `init.rc`、或已经有 `/vela` 时拒绝并说明�
 | 功能 | 现在的状态 | 缺什么 |
 |---|---|---|
 | FBE 解密 | **链路已通**：`vela-host/src/fbe.rs` 走 keymaster `begin`/`update`/`finish` 拿到存储密钥 blob → `exportKey` 拿 68 字节内核材料 → `dm-default-key`（`wrappedkey_v0 sector_size:4096 iv_large_sectors`）→ 偏移 1024 验 f2fs 魔数 → 只读挂载。真机在 Android 运行时验过三次，界面也有只读面板，启动时会自动试一次 | **在 recovery 启动时把它当 `/data` 用**。现在挂到 `/mnt/vela-data`，因为 `fastboot boot` 起的镜像里 Android 的 `/data` 已占着那个路径；另外 `tools/pack-recovery.py` 打出来的 TWRP 底镜像里 **adbd 没起来**，界面是否正常只差屏幕上的一次确认 |
-| Wi-Fi | 代码齐全：`vela-host/src/wifi.rs` 只做文本进出（解析 `wpa_cli scan_results` / `status`、生成 `wpa_supplicant.conf`），`probe::wifi_probe` / `wifi_start` / `wifi_take` 在工作线程里起进程 | **镜像里没有件**：`wpa_supplicant`、`wpa_cli`、`dhcpcd`、`ip`、`iw` 全部不存在；`/vendor/lib/modules/{cnss2,wlan}.ko` 在但没加载，`/vendor/firmware` 在 recovery 里没挂 ⇒ 先把这些搬进 ramdisk 并 `modprobe` 出 `wlan0`，才谈得上扫描 |
-| 写入 / 备份 / 回滚 / 配方 | 机制都在（`apply.rs` 先备份再写、`probe::execute(SystemCmd::…)` 已接）。2026-12-11 在 recovery 里全部复验过：`disk-test`、`apply --real`、注入失败回滚、界面备份→恢复、配方执行（签名通过 / 签名对不上 / 没有签名三种） | 只剩下载落盘那一半没在真机上跑完 |
-| 下载队列 | 队列、进度、`.part` 续传的代码都在（`probe::fetch_*` + `/data/vela/in`） | 「从网络拉一个包再写进分区」整条路没在真机上跑过 |
-| 正式 recovery 镜像（B 路线） | 打包工具就绪（`tools/pack-recovery.py`，以 TWRP 的 ramdisk 为底能打包并 `fastboot boot` 成功） | 镜像内 adbd 与 `vela-drm` 的自启动还没在屏幕上确认过；原厂 recovery 镜像拿不到（这台没有 recovery 分区） |
+| Wi-Fi | 代码齐全（`vela-host/src/wifi.rs` 只做文本进出：解析 `wpa_cli scan_results` / `status`、生成 `wpa_supplicant.conf`），但**在这台机器的 recovery 里做不到** | 2026-12-11 定案：我们镜像跑的内核是 TWRP 的 `5.4.61-qgki-geacb5f80f`，而 `/vendor/lib/modules/{cnss2,wlan}.ko` 的 vermagic 是原厂 `5.4.233-qgki-gbb70cde46897` ⇒ `insmod` 必失败。把原厂内核换回来也不行：原厂是 GKI，UFS/触摸/无线等 112 个驱动都在 `vendor_boot` 的模块里，裸内核配 TWRP 的 ramdisk 起不来（试了两次镜像，都静默回落到 Android）。**可行的替代**：Wi-Fi 放到 Android 形态下做，设备上 `wlan0` 在、`wpa_supplicant` 在跑，`cmd -w wifi status|start-scan|list-scan-results` 用 shell 权限就能读（2026-12-11 实测），不需要内核工作也不需要 root |
+| 写入 / 备份 / 回滚 / 配方 | **已全部真机验过**（2026-12-11）：`disk-test`（尾块与整块）、`apply --real` + 注入失败回滚、`restore` 还原、`never_write` 拒写闸门、界面备份 → 恢复回路、配方执行三种（签名通过 / 签名对不上 / 没有签名） | 无（下载落盘那一半单独列在下一行） |
+| 下载队列 | 队列、进度、`.part` 续传的代码都在（`probe::fetch_*` + `/data/vela/in`） | 两件事：①「从网络拉一个包再写进分区」没在真机上跑过；②recovery 里根本没有网络栈（Wi-Fi 见上一行，也没有 `dhcpcd`），所以这条路要么在 Android 形态下跑，要么走 USB 网络（`rndis` 需要手配 IP），得先定方向 |
+| 正式 recovery 镜像（B 路线） | 打包工具就绪，且 2026-12-11 真机跑通过：v12 那个镜像里界面能点、`/data` 解成只读挂载、工具箱各面板可用。`--android-version 13:2023-12-01` 是必需参数（缺了 keymaster 就回 `-62`） | 一、`stop recovery` 之后 adbd 必断，`setprop sys.usb.config` + `start adbd` 也拉不回来 ⇒ 产品镜像没有 adb，日志只能靠 `/metadata/vela/vela.log`；二、没刷进分区（这台没有 recovery 分区，而且刷 `boot_a` 是另一个决定），现在只能 `fastboot boot`；三、镜像尺寸要小于 `boot` 分区 201,326,592 B，原厂内核版装不下 |
 | 增量 payload | 明确拒绝（要旧镜像才能重建） | 要么实现 `delta_generator` 的对应逻辑，要么继续如实拒绝 |
 | 发布流水线 | 清单 + 校验有初版（`vela update`） | 产物打包、签名、自动发布 |
 | keymaster 覆盖面 | 只覆盖 HIDL 4.x（Android 13 及以前） | Android 14+ 换成 AIDL keymaster，要另写一套 binder 绑定 |
@@ -672,7 +672,7 @@ ramdisk 里没有 `init` / `init.rc`、或已经有 `/vela` 时拒绝并说明�
 ## 15. 接手第一小时
 
 ```powershell
-cargo test --workspace --locked   # 应该 281 个全绿
+cargo test --workspace --locked   # 应该 289 个全绿
 ```
 
 然后按这个顺序读代码（约 1 小时）：
@@ -697,8 +697,11 @@ cargo test --workspace --locked   # 应该 281 个全绿
 - 代码：MIT（`LICENSE`，`Copyright (c) 2026 Vela contributors`）。
 - 字体：MiSans（小米，免费商用）与 JetBrains Mono（OFL）——发布时保留 `assets/fonts/` 内的授权说明。
 - 依赖只有通用 crate（tiny-skia / fontdue / png / libc），清单与许可见 `THIRD_PARTY.md`。
-- 真机操作记录：本仓库对那台 Mi 11 Pro 的全部操作都是**只读**（`adb shell getprop/ls/cat/lpdump`），
-  唯一写入是 `/data/local/tmp` 下的临时探测脚本，用完即删；没有任何分区被写过。
+- 真机操作记录：2026-12-11 之前对那台 Mi 11 Pro 的操作是只读的（`adb shell getprop/ls/cat/lpdump`）。
+  2026-12-11 起，为了验证写入链，在**非活动槽**的 `dtbo_b` 上真写过：`disk-test`（尾部 4 KiB 与整 25,165,824 B，
+  写完即还原）、`apply --real`（4 KiB，md5 由 `c06ba874…` 变 `5442ca0b…`）、注入失败后的自动回滚、界面备份 → 恢复，
+  每步都用 md5 对账，收尾状态与原厂一致；同一轮里 `boot_b` 被误写过一次 4 KiB，已用备份还原，
+  `boot_a`/`boot_b` 的 md5 都回到 `ebb8fcdc78e856c44e50f960af78b1e8`。活动槽、super、vbmeta 一律没有碰过。
 
 ---
 
@@ -707,7 +710,9 @@ cargo test --workspace --locked   # 应该 281 个全绿
 | 想做什么 | 命令 / 位置 |
 |---|---|
 | 打包手机镜像 | `python tools/pack-recovery.py --base <recovery.img> --vela <vela-drm> --fonts <字体目录> --out <out.img>` |
-| 跑测试 | `cargo test -q -p vela-core -p vela-ui -p vela-app -p vela-host` |
+| 跑测试 | `cargo test --workspace --locked`（289 个） |
+| 检查一个分区 | `vela-drm --fsck metadata`（只读）／`--fsck /dev/block/loop0 --fs ext4 --repair`（真写；挂载中直接拒） |
+| 导出诊断报告 | 诊断台的「导出报告」，或 `vela-drm --report [路径]`；落在 `logs_dir`（`/data/vela/logs` → `/metadata/vela/logs` → `/tmp/vela-logs`） |
 | 看命令 | `cargo run -q -p vela-cli --`（无参数即 usage） |
 | 用真机数据算一遍 | `cargo run -q -p vela-cli -- triage -d fixtures\mars.toml` |
 | 手机渲染验证 | 第 9 节最后一段的三行命令 |

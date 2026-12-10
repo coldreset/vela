@@ -526,6 +526,10 @@ pub struct State {
     pub term_shell: Cow<'static, str>,
     /// Filesystem check/repair overlay opened from Tools.
     pub show_fsck: bool,
+    /// Where the last exported report landed, as the phone wrote it.
+    pub export_path: Option<String>,
+    /// Size of that file, so the page shows a real number.
+    pub export_bytes: Option<u64>,
     /// Filesystems the phone reported, and whether each one is mounted.
     pub fsck_targets: Vec<FsckTarget>,
     pub fsck_selected: usize,
@@ -970,6 +974,8 @@ impl State {
             term_busy: false,
             term_shell: "".into(),
             show_fsck: false,
+            export_path: None,
+            export_bytes: None,
             fsck_targets: Vec::new(),
             fsck_selected: 0,
             fsck_running: false,

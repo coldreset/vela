@@ -211,6 +211,12 @@ def patch_ramdisk(
         out.append(cpio.Entry(f"vela/fonts/{name}", 0o100644, data))
     changes.append(f"added /vela/fonts/ ({len(FONTS)} files)")
 
+    # 1.5 the version properties the keymaster TA binds keys to. Not an init
+    # fragment: a recovery session answers -62 without this even when the image
+    # runs none of our programs, so `--no-init` must not skip it.
+    out, prop_changes = apply_version_props(out, android_version)
+    changes.extend(prop_changes)
+
     if no_init:
         # files only: nothing in the init configuration is touched, which is how
         # a broken init fragment is told apart from a broken ramdisk
@@ -250,20 +256,6 @@ def patch_ramdisk(
         for e in out
     ]
 
-    # 3.5 the version properties the keymaster TA binds keys to
-    if android_version is None:
-        changes.append(
-            "prop.default: NOT patched, keymaster will answer -62 "
-            "(pass --android-version; the default is on since this bit us)"
-        )
-    else:
-        out, prop_changes = patch_version_props(out, *android_version)
-        changes.extend(prop_changes)
-        if not prop_changes:
-            changes.append(
-                "prop.default: nothing to patch, the keymaster key may come back -62"
-            )
-
     # 4. the stock recovery program must not fight for the panel
     if keep_recovery:
         changes.append("stock recovery service left alone")
@@ -294,6 +286,20 @@ def patch_ramdisk(
             changes.append(f"{entry.name}: stock recovery start disabled")
 
     return out, changes
+
+
+def apply_version_props(
+    entries: list[cpio.Entry], version: tuple[str, str] | None
+) -> tuple[list[cpio.Entry], list[str]]:
+    if version is None:
+        return entries, [
+            "prop.default: NOT patched, keymaster will answer -62 "
+            "(pass --android-version; the default is on since this bit us)"
+        ]
+    entries, changes = patch_version_props(entries, *version)
+    if not changes:
+        changes = ["prop.default: nothing to patch, the keymaster key may come back -62"]
+    return entries, changes
 
 
 def patch_version_props(

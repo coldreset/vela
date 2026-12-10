@@ -48,8 +48,6 @@ jobs:
   lint:
     name: fmt + clippy
     runs-on: ubuntu-latest
-    # Keep legacy format/lint debt visible without blocking functional checks.
-    continue-on-error: true
     steps:
       - uses: actions/checkout@v4
 

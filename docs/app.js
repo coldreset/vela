@@ -1,5 +1,5 @@
 /* Vela 界面预览（浏览器复刻）
-   版式对齐 2026-12-09 真机截图（1440×3200 / 4x → 360×800 dp）。
+   版式对齐 2026-12-11 真机截图（1440×3200 / 4x → 360×800 dp）。
    所有数字都是样例：这里不会写入、重启、擦除任何东西。 */
 
 (() => {
@@ -64,7 +64,7 @@
     { id: "timeline", n: "10", zh: "变更记录", en: "timeline", title: "变更记录 · Change ledger",
       note: "写过的都能回滚，改过的都有一行记录。", body: "回滚池和 ledger.log 是同一批事实的两种看法。" },
     { id: "settings", n: "11", zh: "设置", en: "settings", title: "设置 · Settings",
-      note: "语言、无线网络、时区，和设备只读信息。", body: "设备信息一律只读；重启要点确认。" },
+      note: "语言、无线网络、时区，和设备只读信息。", body: "设备信息一律只读；重启一击即发。" },
   ];
 
   const NAV = [
@@ -231,7 +231,7 @@
     </div>
     <div class="btn-row">
       <button class="btn" style="flex:1.6" data-act="go" data-arg="progress">确认执行 ${ic("check")}</button>
-      <button class="btn ghost" style="flex:1" data-act="toast" data-arg="计划已导出到 /data/vela/plan.json">导出 ${ic("install")}</button>
+      <button class="btn ghost" style="flex:1" data-act="toast" data-arg="计划写到 /data/vela/logs/plan-&lt;时间&gt;.md（只读时退到 /metadata）">导出 ${ic("install")}</button>
     </div>
     <div class="foot">计划生成于 09:41 · 4 个引用包 · 可签名</div>`;
 
@@ -487,7 +487,7 @@
       </div>
     </div>
     <div style="display:flex;align-items:center;margin-top:2px">
-      <button class="btn ghost sm" style="width:auto;padding:0 16px" data-act="toast" data-arg="报告已导出到 /data/vela/triage.md">导出报告</button>
+      <button class="btn ghost sm" style="width:auto;padding:0 16px" data-act="toast" data-arg="报告写到 /data/vela/logs/triage-&lt;时间&gt;.md（只读时退到 /metadata）">导出报告</button>
       <span style="margin-left:auto;font-family:var(--mono);font-size:9px;color:var(--faint)">4.2 KB · markdown</span>
     </div>
     <div class="foot">结论来自原始读数，不做猜测<br>读取 123 项 · 0.4 s</div>`;
@@ -567,8 +567,8 @@
       ["重启到系统", "Android"], ["重启到 bootloader", "fastboot"], ["重启到 recovery", "Vela"], ["关机", "整机断电"]] },
     reboot: { t: "重启设备", note: "重启不会写任何分区。下次启动按 boot 页里选的那个系统走。", rows: [
       ["当前", "官方系统 · slot a"], ["自定义", "重启后回到当前槽位"], ["取消", "点右上角 ×"]] },
-    wifi: { t: "无线网络", note: "界面不自己联网：连上之后也只是把文件下到 /data。", rows: [
-      ["状态", "未开启"], ["可用", "连上后显示 IP 与网关"], ["用途", "下载包、导出报告"]] },
+    wifi: { t: "无线网络", note: "这版镜像里没有网络栈：没有 wpa_supplicant、没有 dhcpcd，/sys/class/net 里连 wlan0 都没有。", rows: [
+      ["恢复环境", "不能联网（缺件）"], ["Android 侧", "用手机自己的 Wi-Fi 下载"], ["用途", "下载包；导出报告写本地盘"]] },
   };
 
   /* ---------- 渲染 ---------- */

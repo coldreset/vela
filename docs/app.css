@@ -1,5 +1,5 @@
 /* Vela 界面预览（浏览器复刻）
-   版式对齐 2026-12-09 真机截图：360×800 dp，配色取自 crates/vela-core/src/tokens.rs。
+   版式对齐 2026-12-11 真机截图：360×800 dp，配色取自 crates/vela-core/src/tokens.rs。
    这一页是给浏览器看的外壳，手机内部的一切都在 .screen 里按 dp 排。 */
 
 @font-face {

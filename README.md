@@ -50,7 +50,7 @@
 11 页，360×800 dp，中英双语。上面的图是 2026-12-11 在小米 11 Pro（mars）上由
 `vela-drm --frame` 直接画进帧缓冲、再读回来存成 PNG 的原图（1440×3200，缩到 200px 宽）；
 数据是这台机器当时的真实读数（37 GiB / 222 GiB、super 剩 2.0 GiB、`vbmeta_a` flags 0x3）。
-不是网页模拟，也不是设计稿。
+不是网页模拟，也不是设计稿。其余五页（预演、写入、启动、存储、设置）在 `assets/preview/` 里各有一张。
 
 [能点的互动预览 →](docs/index.html)　·　[随手抓的一页真机原图 →](assets/preview/home.png)
 

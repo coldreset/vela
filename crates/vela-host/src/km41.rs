@@ -528,52 +528,6 @@ pub fn strip_container(blob: &[u8]) -> &[u8] {
     }
 }
 
-/// `upgradeKey(blob, params)`：把旧格式的 blob 换成当前 TA 认的格式。
-///
-/// TWRP 里同一个 `keymaster_key_blob` 会回 `-62 KEY_REQUIRES_UPGRADE`（Android
-/// 正常启动时不回），而 vold 的 `BeginKeystoreOp` 就是先写完
-/// `keymaster_key_blob_upgraded` 再用新 blob 重试，所以这里给同一条路。
-pub fn upgrade_key(handle: u64, key_blob: &[u8]) -> Result<Vec<u8>, String> {
-    let mut parcel = hidl::upgrade_key_request(strip_container(key_blob), &[]);
-    let reply = transact_full(handle, hidl::UPGRADE_KEY, &mut parcel)?;
-    let code = reply.word(4) as i32;
-    if code != 0 {
-        return Err(format!(
-            "upgradeKey 返回 ErrorCode {code}（{}）",
-            zh_code(code)
-        ));
-    }
-    let upgraded = take_output(&reply, 0);
-    if upgraded.is_empty() {
-        return Err(format!(
-            "upgradeKey 说成功，却给了空 blob：{}",
-            hex(&reply.data)
-        ));
-    }
-    Ok(upgraded)
-}
-
-/// 解封，遇到 `KEY_REQUIRES_UPGRADE` 就升级一次再重试。
-///
-/// 返回明文和「升级后的 blob」（没升级时为 `None`），调用方把新 blob 落到
-/// `keymaster_key_blob_upgraded`，下一次就不用再升级。
-pub fn unseal_with_upgrade(
-    handle: u64,
-    key_blob: &[u8],
-    app_id: &[u8],
-    message: &[u8],
-) -> Result<(Vec<u8>, Option<Vec<u8>>), String> {
-    match decrypt_with_keystore(handle, key_blob, app_id, message) {
-        Ok(plain) => Ok((plain, None)),
-        Err(why) if why.contains("ErrorCode -62") => {
-            let upgraded = upgrade_key(handle, key_blob)?;
-            let plain = decrypt_with_keystore(handle, &upgraded, app_id, message)?;
-            Ok((plain, Some(upgraded)))
-        }
-        Err(why) => Err(why),
-    }
-}
-
 /// 用 keymaster 解开 vold 的 `encrypted_key`。
 ///
 /// 这就是 `MetadataCrypt.cpp` 的 `decryptWithKeystoreKey`：`encrypted_key` 是

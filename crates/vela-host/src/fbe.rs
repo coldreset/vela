@@ -94,8 +94,6 @@ pub struct Report {
     pub mount_point: Option<String>,
     /// True once the read-only mount succeeded.
     pub mounted: bool,
-    /// True when the TA asked for an upgrade and we stored a new blob.
-    pub upgraded: bool,
 }
 
 impl Report {
@@ -114,9 +112,6 @@ impl Report {
         ];
         if !self.sealed.is_empty() {
             out.push(format!("卷密钥 blob {} 字节", self.sealed.len()));
-        }
-        if self.upgraded {
-            out.push("TA 要求升级 · 新 blob 已存成 keymaster_key_blob_upgraded".to_string());
         }
         if !self.material.is_empty() {
             out.push(format!("内核材料 {} 字节", self.material.len()));
@@ -182,6 +177,12 @@ impl Failure {
             Failure::Unsupported(why) => format!("这套加密参数没有实现：{why}"),
             Failure::NoBlob => "密钥目录里没有 keymaster_key_blob".to_string(),
             Failure::KeyService(why) => format!("连不上密钥服务：{why}"),
+            // -62 是唯一能自己解释的一种：TA 把密钥绑在 Android 的版本号上，
+            // 而 recovery 的 `ro.build.version.*` 通常是 recovery 自己的。
+            Failure::Unseal(why) if why.contains("ErrorCode -62") => format!(
+                "密钥服务不肯解封这把密钥：{why} · 这张 ramdisk 的 ro.build.version.release \
+                 / security_patch 与 Android 的不一致"
+            ),
             Failure::Unseal(why) => format!("密钥服务不肯解封这把密钥：{why}"),
             Failure::Export(why) => format!("密钥服务不肯导出内核材料：{why}"),
             Failure::NoUserdata => "找不到 userdata 块设备".to_string(),
@@ -315,24 +316,17 @@ mod phone {
             encrypted_key_bytes: keys.encrypted_key.len(),
             ..Report::default()
         };
-        let blob = keys.keymaster_key_blob.clone().ok_or(Failure::NoBlob)?;
-        report.blob_bytes = blob.len();
+        let original = keys.keymaster_key_blob.clone().ok_or(Failure::NoBlob)?;
+        report.blob_bytes = original.len();
         report.app_id = keymaster::app_id(&keys.secdiscardable, &keys.stretching, &[])
             .map_err(|why| Failure::Unsupported(why.zh()))?;
 
         let handle = km41::service().map_err(Failure::KeyService)?;
-        let (sealed, upgraded) =
-            km41::unseal_with_upgrade(handle, &blob, &report.app_id, &keys.encrypted_key)
+        // 就用手上这把 blob：`upgradeKey` 在这台机器的 TA 上只有 -33，写出来的
+        // `_upgraded` 反而会盖掉能用的那把，所以不读、也不写它。
+        report.sealed =
+            km41::decrypt_with_keystore(handle, &original, &report.app_id, &keys.encrypted_key)
                 .map_err(Failure::Unseal)?;
-        if let Some(new_blob) = upgraded {
-            // vold 也是这么做的：升级过的 blob 单独存一份，原来的
-            // `keymaster_key_blob` 一个字节都不动（回滚时还用得上）。
-            report.upgraded = true;
-            let path = dir.join("keymaster_key_blob_upgraded");
-            std::fs::write(&path, &new_blob)
-                .map_err(|why| Failure::Unseal(format!("{} 写不进去：{why}", path.display())))?;
-        }
-        report.sealed = sealed;
         if stage == Stage::Unseal {
             return Ok(report);
         }
@@ -497,7 +491,6 @@ mod tests {
             head: Some(F2FS_MAGIC),
             mount_point: Some(MOUNT_POINT.to_string()),
             mounted: true,
-            upgraded: false,
         };
         let lines = report.lines();
         assert!(lines[0].contains("nopassword"));

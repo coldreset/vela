@@ -55,15 +55,31 @@ RECOVERY_START = re.compile(
 LAUNCHER = """#!/system/bin/sh
 # Vela launcher. A recovery boot has no terminal and often no adb, so every
 # fact that explains a black screen goes into a log the next boot can read.
+# /metadata is not always mounted this early, so /tmp is the fallback: a log in
+# the wrong place still beats no log at all.
 export VELA_FONTS_DIR=/vela/fonts
-VELA_ARGS="--run --seconds 0 --touch-debug"
+VELA_ARGS="--run --seconds 0"
+# A recovery you cannot look inside is a recovery you cannot fix, and stopping
+# the stock recovery tears down the USB gadget: push the config again, wait for
+# the kernel to rebuild it, and only then ask adbd to come back.
+stop recovery
+setprop sys.usb.config none
+sleep 1
+setprop sys.usb.config mtp,adb
+sleep 1
+start adbd
 LOG=/metadata/vela/vela-boot.log
 mkdir -p /metadata/vela 2>/dev/null
+if ! : >> $LOG 2>/dev/null; then
+  LOG=/tmp/vela-boot.log
+fi
 {
   echo "=== vela launcher ==="
   echo "--- id ---"; id
   echo "--- /vela ---"; ls -l /vela /vela/fonts
   echo "--- drm ---"; ls -l /dev/dri
+  echo "--- input ---"; ls -l /dev/input | head -20
+  echo "--- mounts ---"; cat /proc/mounts | grep -E " /data | /metadata "
   echo "--- dmesg tail ---"; dmesg | tail -30
 } >> $LOG 2>&1
 /vela/vela-drm $VELA_ARGS >> $LOG 2>&1
@@ -107,10 +123,15 @@ def vela_rc(
         f"on {trigger}",
         "    setenv VELA_FONTS_DIR /vela/fonts",
     ]
-    if usb_config:
-        lines.append(f"    setprop sys.usb.config {usb_config}")
-    if stop_recovery:
-        lines.append("    stop recovery")
+    # the launcher script owns these steps: it can sleep between them, which
+    # init cannot, and it is the only place that can start adbd back up after
+    # the stock recovery has taken the USB gadget down with it
+    if not launcher:
+        if stop_recovery:
+            lines.append("    stop recovery")
+        if usb_config:
+            lines.append(f"    setprop sys.usb.config {usb_config}")
+            lines.append("    start adbd")
     lines.append("    start vela")
     return "\n".join(lines) + "\n"
 
@@ -134,6 +155,7 @@ def patch_ramdisk(
     launcher: bool = False,
     seclabel: str = "",
     usb_config: str = "",
+    android_version: tuple[str, str] | None = None,
 ) -> tuple[list[cpio.Entry], list[str]]:
     """Return the patched archive and a list of what changed."""
     changes: list[str] = []
@@ -185,7 +207,7 @@ def patch_ramdisk(
     # 2. our own init fragment
     if launcher:
         out.append(cpio.Entry("vela/start.sh", 0o100755, LAUNCHER.encode()))
-        changes.append("added /vela/start.sh (logs to /data/local/tmp)")
+        changes.append("added /vela/start.sh (logs to /metadata/vela or /tmp)")
     out.append(
         cpio.Entry(
             "init.vela.rc",
@@ -214,6 +236,11 @@ def patch_ramdisk(
         )
         for e in out
     ]
+
+    # 3.5 the version properties the keymaster TA binds keys to
+    if android_version is not None:
+        out, prop_changes = patch_version_props(out, *android_version)
+        changes.extend(prop_changes)
 
     # 4. the stock recovery program must not fight for the panel
     if keep_recovery:
@@ -247,6 +274,76 @@ def patch_ramdisk(
     return out, changes
 
 
+def patch_version_props(
+    entries: list[cpio.Entry], release: str, patch_level: str
+) -> tuple[list[cpio.Entry], list[str]]:
+    """Write Android's version numbers into the ramdisk's `prop.default`.
+
+    The keymaster TA binds every key to `(OS_VERSION, OS_PATCHLEVEL)`, which the
+    HAL reads off `ro.build.version.release` / `ro.build.version.security_patch`
+    at boot. A recovery ramdisk usually carries the recovery build's own numbers
+    (TWRP on this phone says `127` and `2099-12-31`), and the storage key then
+    comes back as `-62 KEY_REQUIRES_UPGRADE` — measured, and the upgrade path
+    does not take it either. Setting these two properties to what Android had is
+    what makes `begin` succeed, so the packer writes them.
+    """
+    wanted = {
+        "ro.build.version.release": release,
+        "ro.build.version.release_or_codename": release,
+        "ro.build.version.security_patch": patch_level,
+        "ro.vendor.build.security_patch": patch_level,
+        "ro.system_ext.build.version.security_patch": patch_level,
+        "ro.product.build.version.security_patch": patch_level,
+    }
+    changes: list[str] = []
+    out = list(entries)
+    for i, entry in enumerate(out):
+        name = entry.name.lstrip("./")
+        if name not in ("prop.default", "default.prop") or not entry.is_file:
+            continue
+        text = entry.data.decode("utf-8", "replace")
+        lines, touched = [], []
+        for line in text.splitlines():
+            key, _, value = line.partition("=")
+            if key in wanted and value.strip() != wanted[key]:
+                touched.append(f"{key}={value.strip()} -> {wanted[key]}")
+                lines.append(f"{key}={wanted[key]}")
+            else:
+                lines.append(line)
+        if not touched:
+            continue
+        new_text = ("\n".join(lines) + "\n").encode()
+        out[i] = cpio.Entry(
+            entry.name,
+            entry.mode,
+            new_text,
+            entry.uid,
+            entry.gid,
+            entry.mtime,
+            entry.nlink,
+            entry.ino,
+        )
+        changes.append(f"{name}: " + "; ".join(touched))
+    if not changes:
+        changes.append(f"no prop.default to set {release} / {patch_level} in")
+    return out, changes
+
+
+def parse_android_version(text: str) -> tuple[str, str] | None:
+    """`13:2023-12-01` -> `("13", "2023-12-01")`; empty means leave props alone."""
+    text = text.strip()
+    if not text:
+        return None
+    for sep in (":", ",", "/"):
+        if sep in text:
+            release, _, patch = text.partition(sep)
+            release, patch = release.strip(), patch.strip()
+            if not release or not re.fullmatch(r"\d{4}-\d{2}(-\d{2})?", patch):
+                raise PackError(f"--android-version wants RELEASE:YYYY-MM-DD, got {text!r}")
+            return release, patch
+    raise PackError(f"--android-version wants RELEASE:YYYY-MM-DD, got {text!r}")
+
+
 def pack(
     base: bytes,
     vela: bytes,
@@ -261,6 +358,7 @@ def pack(
     launcher: bool = False,
     seclabel: str = "",
     usb_config: str = "",
+    android_version: tuple[str, str] | None = None,
 ) -> tuple[bytes, list[str], bootimage.BootImage]:
     image = bootimage.BootImage(base)
     ok, why = image.rebuildable()
@@ -279,6 +377,7 @@ def pack(
         launcher,
         seclabel,
         usb_config,
+        android_version,
     )
     new_ramdisk = cpio.compress(cpio.write(patched), kind)
     changes.append(
@@ -327,6 +426,13 @@ def _ramdisk_entries(init_rc: str = "init.rc") -> list[cpio.Entry]:
         cpio.Entry("system", 0o040755, b""),
         cpio.Entry("system/bin", 0o040755, b""),
         cpio.Entry("system/bin/recovery", 0o100755, b"stock recovery"),
+        cpio.Entry(
+            "prop.default",
+            0o100644,
+            b"ro.build.version.sdk=30\n"
+            b"ro.build.version.release=127\n"
+            b"ro.build.version.security_patch=2099-12-31\n",
+        ),
     ]
 
 
@@ -415,7 +521,12 @@ def selftest_v2() -> list[str]:
 
 def selftest() -> int:
     fonts = {name: f"font-{name}".encode() for name in FONTS}
-    out, changes, parsed = pack(_synthetic_v3(), b"VELA BINARY", fonts)
+    out, changes, parsed = pack(
+        _synthetic_v3(),
+        b"VELA BINARY",
+        fonts,
+        android_version=("13", "2023-12-01"),
+    )
 
     reparsed = bootimage.BootImage(out)
     raw, kind = cpio.decompress(reparsed.ramdisk)
@@ -442,6 +553,20 @@ def selftest() -> int:
             problems.append(f"the stock recovery is still active: {line.strip()}")
     if result["system/bin/recovery"].data != b"stock recovery":
         problems.append("an untouched file changed")
+    props = result.get("prop.default")
+    if props is None:
+        problems.append("prop.default vanished")
+    else:
+        text = props.data.decode()
+        # the version a recovery build ships is exactly what the TA refuses
+        if "ro.build.version.release=13" not in text:
+            problems.append("ro.build.version.release was not set to Android's")
+        if "ro.build.version.security_patch=2023-12-01" not in text:
+            problems.append("ro.build.version.security_patch was not set to Android's")
+        if "release=127" in text or "2099-12-31" in text:
+            problems.append("the recovery build's own version survived")
+    if not any("prop.default:" in line for line in changes):
+        problems.append("the change log does not mention prop.default")
     if parsed.kernel != reparsed.kernel:
         problems.append("the kernel changed")
     problems += selftest_v2()
@@ -523,6 +648,13 @@ def main() -> int:
         action="store_true",
         help="stop the stock recovery program right before Vela starts",
     )
+    ap.add_argument(
+        "--android-version",
+        default="",
+        metavar="RELEASE:PATCH",
+        help="Android's own ro.build.version.release and security_patch, e.g. 13:2023-12-01; "
+        "the keymaster TA binds the storage key to these and recovery builds carry their own",
+    )
     ap.add_argument("--selftest", action="store_true", help="pack synthetic images")
     args = ap.parse_args()
 
@@ -568,6 +700,7 @@ def main() -> int:
             launcher=args.launcher,
             seclabel=args.seclabel,
             usb_config=args.usb_config,
+            android_version=parse_android_version(args.android_version),
         )
     except (PackError, bootimage.BootImageError, cpio.CpioError) as e:
         raise SystemExit(f"refused: {e}")

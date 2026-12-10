@@ -824,6 +824,31 @@ impl Keys {
         Keys { fds }
     }
 
+    /// How many of the opened devices reported a touch axis.
+    fn touches(&self) -> usize {
+        self.fds.iter().filter(|(_, _, t)| t.enabled).count()
+    }
+
+    /// Try again for nodes that were not there when the service started.
+    ///
+    /// Started from `init` Vela comes up before ueventd has finished creating
+    /// `/dev/input/event*` on some builds, and a scanner that only looks once
+    /// then stays blind for the whole session. Re-scanning while the list is
+    /// short costs one `open` per missing node per second.
+    fn rescan(&mut self, debug: bool) {
+        let before = self.fds.len();
+        let fresh = Keys::open(debug);
+        for (fd, file, touch) in fresh.fds {
+            if self.fds.iter().any(|(held, _, _)| *held == fd) {
+                continue;
+            }
+            self.fds.push((fd, file, touch));
+        }
+        if debug && self.fds.len() != before {
+            eprintln!("vela: input rescan {} -> {}", before, self.fds.len());
+        }
+    }
+
     fn poll(&mut self, timeout: Duration) -> Vec<InputEvent> {
         if self.fds.is_empty() {
             std::thread::sleep(timeout);
@@ -1294,6 +1319,14 @@ pub fn run() {
         .and_then(|s| s.parse().ok())
         .unwrap_or(30);
 
+    // 开机第一件事：把 /data 解开。它跟面板无关，所以放在取面板之前——面板被
+    // 别的 DRM master 占着时，这一台机器照样应该有 /data 可读。
+    let unlock = vela_host::fbe::open_data(vela_host::fbe::Stage::Map);
+    match &unlock {
+        Ok(report) => kmsg(&format!("fbe: {}", report.lines().join(" · "))),
+        Err(why) => kmsg(&format!("fbe: {}", why.zh())),
+    }
+
     backlight_up();
     let (fb_id, pitch, _size, ptr) = match drm.create_fb(width, height) {
         Ok(v) => v,
@@ -1324,14 +1357,6 @@ pub fn run() {
             "vela: crtc after set fb={} mode_valid={}",
             crtc.fb_id, crtc.mode_valid
         );
-    }
-
-    // 开机第一件事：把 /data 解开。解开之后文件浏览、包扫描、流水才有东西可读；
-    // 解不开也不是错误，是这一页要说清的原因。
-    let unlock = vela_host::fbe::open_data(vela_host::fbe::Stage::Map);
-    match &unlock {
-        Ok(report) => kmsg(&format!("fbe: {}", report.lines().join(" · "))),
-        Err(why) => kmsg(&format!("fbe: {}", why.zh())),
     }
 
     let mut app = App::with_device(probe::device_spec());
@@ -1395,27 +1420,29 @@ pub fn run() {
         None
     };
     let mut keys = Keys::open(has("--touch-debug"));
-    // 没有 adb 的时候，屏幕是唯一的眼睛：把输入设备数量和触摸轴状态摆到界面上，
+    // 没有 adb 的时候，屏幕是唯一的眼睛：把输入设备数量和触摸轴状态记进内核日志，
     // 这样"点了没反应"能立刻区分成三种原因（没打开 / 没有轴 / 轴读到了但没映射）。
     {
         let total = keys.fds.len();
         let touches = keys.fds.iter().filter(|(_, _, t)| t.enabled).count();
         let singles = keys.fds.iter().filter(|(_, _, t)| t.single).count();
-        let note = if total == 0 {
-            "输入设备 0 个 · /dev/input 一个都没打开".to_string()
-        } else if touches == 0 {
-            format!("输入设备 {total} 个 · 都没有触摸轴")
-        } else {
-            format!("输入设备 {total} 个 · 触摸 {touches} 个（单点 {singles}）")
-        };
-        app.notify(
-            note.clone(),
-            note,
-            if touches == 0 { Level::Warn } else { Level::Ok },
-        );
         kmsg(&format!(
             "input: {total} device(s), {touches} touch, {singles} single"
         ));
+        // 警告只在真的没有触摸时弹：一个能用的输入设备是正常状态，不该每次都
+        // 在屏幕上盖一张"输入设备 5 个"的条子
+        if touches == 0 {
+            let note = if total == 0 {
+                "输入设备 0 个 · /dev/input 一个都没打开".to_string()
+            } else {
+                format!("输入设备 {total} 个 · 都没有触摸轴")
+            };
+            app.notify(note.clone(), note, Level::Warn);
+        }
+        if has("--touch-debug") {
+            let note = format!("输入设备 {total} 个 · 触摸 {touches} 个（单点 {singles}）");
+            app.notify(note.clone(), note, Level::Ok);
+        }
     }
     if let Some(mut touch) = uinput {
         // tap the Install tab after the first frames; exercises evdev + App::tap
@@ -1434,6 +1461,7 @@ pub fn run() {
     let mut last_probe = Instant::now();
     let mut last_tick = Instant::now();
     let mut frame = 0u32;
+    let mut last_input_scan = Instant::now();
     let save_run = value("--save-run-frame");
     let save_at: u32 = value("--save-frame-at")
         .and_then(|s| s.parse().ok())
@@ -1697,6 +1725,22 @@ pub fn run() {
             if let Some(out) = save_run.as_deref() {
                 save_fb(ptr, pitch, width, height, out);
                 eprintln!("vela: saved run frame {out}");
+            }
+        }
+
+        // 由 init 拉起时可能比 /dev/input 早：摸着没有触摸轴就每秒补扫一次，
+        // 一旦补上了就在界面上说一声，省得"点了没反应"要重刷镜像才能查。
+        if keys.touches() == 0 && last_input_scan.elapsed() >= Duration::from_secs(1) {
+            last_input_scan = Instant::now();
+            let before = keys.fds.len();
+            keys.rescan(has("--touch-debug"));
+            if keys.fds.len() != before {
+                kmsg(&format!(
+                    "input: rescan {} -> {} device(s), {} touch",
+                    before,
+                    keys.fds.len(),
+                    keys.touches()
+                ));
             }
         }
 

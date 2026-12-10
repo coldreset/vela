@@ -101,6 +101,32 @@ resume
 另外**不要 `umount /data`**：活着的 Android 上卸载 `/data` 会让系统当场崩掉（实测：命令发出后 adb 立刻离线）。
 自己的视图只卸 `/mnt/vela-data`，而在 recovery 之外其实连这一步都不必做。
 
+## 6.6 recovery 里的 `-62 KEY_REQUIRES_UPGRADE` 是属性造成的
+
+TWRP 这类 recovery ramdisk 里带着自己的 `prop.default`，`ro.build.version.release` 是 **`127`**、
+`ro.build.version.security_patch` 是 **`2099-12-31`**。keymaster TA 会把这套属性算进密钥的授权绑定里，
+于是同一条链在 Android 里成功、在 recovery 里回 **`-62`**（升一次级就变 `-33`，`upgradeKey` 在 QTI 4.1 上也回 `-33`）。
+
+实测判据：
+
+| ramdisk 里的属性 | `begin` 结果 |
+| --- | --- |
+| `release=127`、`security_patch=2099-12-31`（原样） | `-62 KEY_REQUIRES_UPGRADE` |
+| 改成 `release=13`、`security_patch=2023-12-01` | **0**，一路解到 238 字节 blob 与 68 字节材料 |
+
+所以 `tools/pack-recovery.py` 有 `--android-version 13:2023-12-01`（默认值就是它），打包时把 ramdisk 里
+`prop.default` 的四行改掉：`ro.build.version.release`、`ro.build.version.release_or_codename`、
+`ro.build.version.security_patch`、`ro.vendor.build.security_patch`。
+换一台机器要按它 Android 里 `getprop` 的真实值改，不要照抄这两个数字。
+
+## 6.7 打包出来的界面"看得见但点不动"
+
+由 `init` 拉起时，vela 常常比 `ueventd` 建出 `/dev/input/event*` 更早，而 `Keys::open` 只扫一次——
+于是整场都没有触摸。手工从 adb shell 里起（那时节点早就在）不会复现，这也是它最容易被误判成"驱动没起来"的地方。
+
+现在主循环每秒重扫一次（`Keys::rescan`，按 fd 去重追加），并在内核日志记一行
+`input: rescan N -> M device(s)`；真正的产品镜像里不再传 `--touch-debug`，所以点屏幕不会弹坐标。
+
 
 ## 7. 代码在哪
 

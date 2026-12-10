@@ -1,6 +1,6 @@
 # 设备实验记录：内核、Wi-Fi 与 /data 解密
 
-这份记录只写**在真机上量到的事实**和失败过的路子，方便下一个人不用重踩。日期 2026-12-10，设备 Xiaomi 11 Pro（mars）。
+这份记录只写**在真机上量到的事实**和失败过的路子，方便下一个人不用重踩。2026-12-10 起记，2026-12-11 补了打包镜像那一轮，设备 Xiaomi 11 Pro（mars）。
 
 ## 三种镜像组合
 
@@ -47,3 +47,22 @@ TWRP 这套环境是 permissive 所以能过；enforcing 下会拿不到网卡�
 解出存储密钥、再用 exportKey 换材料、建 `dm-default-key` 映射，读到 f2fs 魔数后只读挂载。
 逐步的字节规则见 [`fbe-data-key.md`](fbe-data-key.md) 与 [`hidl-wire.md`](hidl-wire.md)。
 剩下的 CE 层（用户凭据经 gatekeeper/weaver 派生）与写回，另说。
+
+## 2026-12-11 补记：镜像跑起来之后踩到的东西
+
+- **只有 TWRP 内核 + TWRP ramdisk 这一种组合能同时满足界面与 adb**。把原厂 `boot_a` 的内核
+  与我们改过的 TWRP ramdisk 拼起来，`fastboot boot` 会正常响应、然后静默回落 Android：
+  `sys.boot_completed=1`、`/vela` 不存在。原因是原厂内核的 112 个驱动放在 `vendor_boot` 里，
+  recovery 模式读不到，init 走到一半就没有显示与输入。
+- **`stop recovery` 会带走 adbd**，之后再 `setprop sys.usb.config mtp,adb` + `start adbd` 也拉不回来
+  （等 90 秒无 `adb devices`）。所以产品镜像没有 adb 是常态，日志只能落到
+  `/metadata/vela/vela-boot.log` 与 `/metadata/vela/vela.log`，回 Android 后用 `su` 读。
+- **ramdisk 里的 `ro.build.version.release` / `security_patch` 决定 keymaster 肯不肯解 `/data`**：
+  TWRP 的值是 `127` / `2099-12-31`，TA 便回 `-62 KEY_REQUIRES_UPGRADE`；把这两项改成设备的真值
+  （`13` / `2023-12-01`）之后 `begin` 直接回 0，同一份 blob 一个字节没动。`upgradeKey` 在这台 TA 上
+  对任何绑定都回 `-33`，是条死路。
+- **`/data` 解密后是只读挂着的**（`ro,norecovery`）。备份、配方备份这类要写 `/data` 的动作，
+  先 `mount -o remount,rw /data` 再写；写完不必切回去，重启即恢复。
+- 分区修复与报告导出都在 recovery 里验过：`vela-drm --fsck cust` 只读检查 exit 0；
+  把 `/metadata` 拷进内存、把超级块空闲块计数改成 0 后，`--repair` 能修好（md5 由 `ad2d2a9d…`
+  变 `220e3ed5…`），再查一次干净。报告写到 `logs_dir/triage-<时间>.md`。

@@ -5,44 +5,49 @@ Vela 不认机型名字，只认一份 profile。加一台新机器 = 写一份 
 
 ## 一、profile 长什么样
 
-见 `profiles/mars.profile`。格式是 `key = value`，`#` 开头是注释，
-列表用逗号分隔。可写的项：
+见 `profiles/mars.profile`（完整分区表在 `fixtures/mars.toml`）。格式是 `key = value`，
+`#` 开头是注释，分区用 `[partition 名字]` 分段。解析器在 `crates/vela-host/src/device.rs`，
+**写了不认识的键会直接报 `unknown key`**——这是故意的，免得拼错的项被静默忽略。
 
 | 项 | 取值 | 说明 |
 |---|---|---|
-| `device` | `mars` | `ro.product.device`，用于核对 |
-| `model` | `Xiaomi 11 Pro` | 给人看的名字 |
-| `slots` | `a/b` 或 `single` | 有没有双槽 |
-| `super` | `yes` / `no` | 逻辑分区是否在 super 里 |
-| `fstab` | 逗号分隔路径 | 候选项，按可能性排序 |
-| `metadata_encryption` | `aes-256-xts:wrappedkey_v0` 或空 | 与机型 fstab 一致 |
-| `file_encryption` | `aes-256-xts:aes-256-cts:v2` 或空 | 同上 |
-| `key_service` | `keymaster` / `keymint` / `none` | 谁持有解 `/data` 的钥匙 |
-| `never_write` | 逗号分隔分区 | 只读边界，写入前必须校验 |
-| `support` | `read` / `write` / `unverified` | 这台机器验证到哪一步 |
+| `codename` | `mars` | 必填，`ro.product.device` |
+| `model` | `Xiaomi Mi 11 Pro` | 给人看的名字 |
+| `soc` | `SM8350` | 芯片型号 |
+| `firmware` | `V14.0.13.0.TKACNXM` | 系统版本 |
+| `ab` | `true` / `false` | 有没有 A/B |
+| `virtual_ab` | `true` / `false` | 逻辑分区是否靠 `/data` 里的快照 |
+| `slots` | `2` / `1` | 槽位数 |
+| `avb` | `true` / `false` | 校验开没开 |
+| `fbe` | `true` / `false` | `/data` 是不是文件级加密 |
+| `vbmeta_flags` | `0x3` | AVB0 头里的 flags |
+| `super_free` | 字节数或 `2G` | super 里还剩多少 |
+| `data_free` | 字节数或 `207G` | `/data` 还剩多少 |
+| `never_write` | `boot, vbmeta, super` | 只读边界，槽位后缀会自动剥掉 |
+| `active_slot` | `0` / `1` | 当前启动槽 |
+| `boot_count` / `max_boot_count` | 整数 | 启动计数与上限 |
+| `[partition 名字]` | `size` / `logical` / `fs` | 一个分区段，`size` 支持 `M`/`G` |
+
+换了机型，`vela plan -d <profile>` 与 `vela triage -d <profile>` 都能直接读它；
+`triage` 那条会逐项说这台机器当前状态，缺什么就写什么。
 
 ## 二、加一台机器的步骤
 
 1. 复制 `profiles/mars.profile` 改成自己的代号；
-2. 从手机里取出 fstab（`/vendor/etc/fstab.*`）对照填 `metadata_encryption` /
-   `file_encryption`；不确定就留空；
-3. 在手机上跑 `vela doctor --profile <你的 profile>`，它会逐项告诉你能不能做、
-   缺什么：
-   - 分区表、`userdata`、`/data` 设备
-   - 加密方式与密钥材料
-   - 密钥服务（Keymaster / KeyMint）
-   - `dm-default-key` 内核支持
-4. 七项全 `ok` 才谈挂载；有任何一项 `--`，先把原因写进 issue，不要刷机。
+2. 分区大小抄真机读数（`/proc/partitions`、`ls -l /dev/block/by-name`），`super_free` 抄 `lpdump`
+   的 extents 余量，`data_free` 抄 `df`；这三项决定了写入预演敢不敢放行；
+3. 跑 `vela triage -d <你的 profile>`：分区表、`/data`、加密方式、密钥服务、
+   `dm-default-key` 逐项给结论，带原始读数；
+4. 在设备上跑 `vela-drm --fsck <分区>` 确认只读检查能过，再谈挂载与写入。
 
 ## 三、只有 `fastboot boot` 才算验证
 
 - 默认只发 ramdisk/boot 镜像，先 `fastboot boot` 试；
 - 验证顺序固定：出界面 → 只读挂载 `/data` → 列目录 → 才谈写入；
-- `support` 只在真机走完对应步骤后升级，没走过就是 `unverified`。
+- 写过的分区要能在 `ledger.log` 里查到、能用备份还原回去，才算这一步验完。
 
 ## 四、为什么要这一层
 
 机型差异集中在四类：分区与槽位、fstab 路径、加密方式、按键 evdev 编号。
 把它们写进 profile 之后，程序里只认"有没有这个能力"，不再出现
-`if device == "mars"` 这种分支——这也是 issue 模板里会要求贴
-`vela doctor` 输出的原因。
+`if device == "mars"` 这种分支——加机型只加一个文件，不改代码。

@@ -531,6 +531,25 @@ fs = erofs
     }
 
     #[test]
+    fn the_shipped_profile_parses_too() {
+        // `profiles/` is what the porting guide tells people to copy, so it has
+        // to go through the same parser — a stale key there is a documentation
+        // bug that would only surface on someone else's device.
+        let path =
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../profiles/mars.profile");
+        let text =
+            std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+        let dev = DeviceSpec::parse(&text).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+        assert_eq!(dev.codename, "mars");
+        assert_eq!(dev.slots, 2);
+        assert!(dev.never_write.iter().any(|p| p == "boot"));
+        assert!(
+            dev.partition("dtbo_b").is_some(),
+            "the profile carries the writable slot-b partitions"
+        );
+    }
+
+    #[test]
     fn sizes_with_units() {
         assert_eq!(parse_size("512k", 1).unwrap(), 524_288);
         assert_eq!(parse_size("1.5G", 1).unwrap(), 1_610_612_736);

@@ -173,7 +173,7 @@ profiles/            机型描述（分区表、加密方式、哪些分区永�
 - [`docs/notes/fbe-data-key.md`](docs/notes/fbe-data-key.md) — 本项目真机跑通的那条解密链：五个密钥文件、appId 推导、keymaster 三步调用、`dm-default-key` 三个 feature、界面怎么显示结果。
 - [`docs/notes/hidl-wire.md`](docs/notes/hidl-wire.md) — HIDL over hwbinder 的线格式：令牌、对象表、`hidl_vec`/`hidl_string`、`KeyParameter`、事务码，以及排错用的判据。
 - [`docs/notes/device-experiments.md`](docs/notes/device-experiments.md) — 真机实验记录：每次读到的原始数值与由此得出的结论。
-- [`docs/porting.md`](docs/porting.md) — 换一台机型要改哪里：profile 字段、探测顺序、哪些能自动读、哪些必须手填。
+- [`docs/porting.md`](docs/porting.md) — 换一台机型要改哪里：profile 的每个键（写错键会直接报错）、照真机读数怎么填、验证到哪一步才算验完。
 - [`profiles/mars.profile`](profiles/mars.profile) — 已适配机型（Xiaomi 11 Pro / mars）的机器描述。
 - [`docs/index.html`](docs/index.html) — 浏览器版界面预览（11 页，点得动，HTML 复刻）。
 - [`THIRD_PARTY.md`](THIRD_PARTY.md) — 全部第三方依赖与许可。

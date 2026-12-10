@@ -35,6 +35,19 @@ Android 10 以后，`/data` 上有三种叠在一起的保护：
 
 这两处都不是"加密更强了"，而是**接口换代了**：老代码没有实现新接口。
 
+### 3.5 密钥还绑在系统版本上（真机上量到的）
+
+`begin()` 的参数里有 `OS_VERSION` 与 `OS_PATCHLEVEL`，它由 HAL 从 `ro.build.version.release`
+与 `ro.build.version.security_patch` 读出来送进 TA。**blob 里记的版本与当前环境不一致时，
+`begin()` 必回 `KEY_REQUIRES_UPGRADE`（-62）**，与你有没有输密码无关——同一份 `/metadata` 密钥，
+在 Android 里能解，在 recovery 里报 -62，就是这个原因（recovery 的 ramdisk 自带一套
+`ro.build.version.*`，值往往是构建它的那套系统，而不是这台手机的）。
+
+量下来的判据：把 ramdisk 里那两行改成设备真值后，`begin` 直接回 0，`finish` 拿到 238 字节的卷密钥，
+`exportKey` 给出 68 字节材料；`upgradeKey` 对任何 `(OS_VERSION, OS_PATCHLEVEL)` 组合都回 -33，
+所以"升级 blob"这条路在这台 TA 上走不通。细节与时间线见
+[`notes/fbe-data-key.md`](notes/fbe-data-key.md)。
+
 ## 4. 成功的判据（对日志逐条对）
 
 如果 recovery 支持这一代，开机阶段应当看到：
@@ -77,4 +90,5 @@ Android 10 以后，`/data` 上有三种叠在一起的保护：
 - 同一机型、不同 ROM 状态（降级、跨版本升级、BL 解锁方式不同）会改变 keymaster/weaver 的实现与行为，**一次成功不代表下次也行**；
 - 不同机型的 recovery 是分别构建的，同一个思路需要对应机型的构建；
 - 解密失败时请先按第 5 节定位层次，再判断是不是"不支持"，不要被"密码错误"误导；
-- 这套流程只解决"读出来"，不解决"改回去"：写回涉及 AVB/verity 与 metadata 一致性，另说。
+- 这套流程主体是"读出来"：单分区写回（先备份原块、写完校验、失败回滚）在真机上验过；
+  整包 OTA 的写回涉及 AVB/verity 与 metadata 一致性，另说。

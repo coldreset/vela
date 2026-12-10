@@ -135,3 +135,13 @@
 3. 只有 `BR_FAILED_REPLY`、连 status 都没有 → 内核层：对象 `buffer` 不是真地址，或者 `offsets` 没按 8 对齐。
 4. 业务错误码（-33 / -38 / -52）→ 编码已经对了，问题在参数集或密钥本身。
 5. 拿不准就看服务端自己说什么：`adb logcat -d | grep -E 'hw-Parcel|enforceInterface'`。
+
+## binder 句柄的引用计数：一次 acquire 配一次 release
+
+回执里带回来的 `flat_binder_object`，收端要自己 `BC_ACQUIRE` 一次才算真正持有；用完之后
+`BC_RELEASE` 一次。这两条命令都是**没有回复**的单向事务，写进去就完事。
+
+踩过的坑：`acquire_handles` 里 `BC_ACQUIRE` 那段被写了两遍（第二段才是带 errno 检查的版本），
+于是每个句柄被强引用两次、只释放一次，binder 节点的计数只增不减。现象不会立刻报错，
+要等到服务端因为引用数不对而拒绝回收才显形——这类"多发一次单向事务"的 bug，在日志里
+通常什么也看不到，只能靠对着代码数配对。

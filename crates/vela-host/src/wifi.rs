@@ -304,7 +304,8 @@ aa:bb:cc:dd:ee:ff\t2412\t-91\t[WPA2-PSK-CCMP][ESS]\t\n";
 
     #[test]
     fn the_address_comes_out_of_ip_addr() {
-        let text = "3: wlan0: <BROADCAST,UP>\n    inet 192.0.2.20/24 brd 192.0.2.255 scope global wlan0\n";
+        let text =
+            "3: wlan0: <BROADCAST,UP>\n    inet 192.0.2.20/24 brd 192.0.2.255 scope global wlan0\n";
         assert_eq!(parse_ip_addr(text).as_deref(), Some("192.0.2.20"));
         assert_eq!(parse_ip_addr("3: wlan0: <NO-CARRIER>\n"), None);
     }

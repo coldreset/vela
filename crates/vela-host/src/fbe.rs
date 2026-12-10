@@ -348,15 +348,29 @@ mod phone {
         report.sectors = (bytes / 512) & !7u64;
         report.device = Some(device.to_string());
 
-        // Leave nothing behind that a previous run left, then build ours. The
-        // mount goes first: a mapper device that is still mounted cannot be
-        // created again (`EBUSY`).
+        // A view from an earlier run is reported, not rebuilt. Tearing a live
+        // mapping down and creating it again destabilises a running Android
+        // (measured: the second run in the same boot restarts the phone), and
+        // nothing here needs a fresh device — the key is the same key.
         if let Ok(mounts) = std::fs::read_to_string("/proc/mounts") {
             if let Some(target) = our_mount(&mounts) {
+                if let Ok(node) = dm::ensure_node(MAPPED) {
+                    if let Ok(first) = read_at(&node, 0, BLOCK_BYTES) {
+                        let head = [first[1024], first[1025], first[1026], first[1027]];
+                        if head == F2FS_MAGIC {
+                            report.head = Some(head);
+                            report.mounted = true;
+                            report.mount_point = Some(target);
+                            return Ok(report);
+                        }
+                    }
+                }
+                // A leftover that is not a readable view (an empty mapping, a
+                // half-built device) is worth clearing out.
                 let _ = std::process::Command::new("umount").arg(target).status();
+                let _ = dm::remove(MAPPED);
             }
         }
-        let _ = dm::remove(MAPPED);
         dm::create(MAPPED).map_err(|why| Failure::Map(why.zh()))?;
         if let Err(why) =
             dm::load_wrapped_default_key(MAPPED, report.sectors, device, &hex(&report.material))

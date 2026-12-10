@@ -188,6 +188,10 @@ cargo clippy --workspace --all-targets --target x86_64-unknown-linux-gnu --locke
 cargo test --workspace --locked
 ```
 
+`main` 是受保护分支：上面三项检查（另有一项隐私扫描）全绿才能合入。发布只认 tag——
+推一个 `v*` 标签，`release.yml` 会先重跑这三项，再构建 `aarch64-unknown-linux-musl`
+的静态二进制、打 tarball，并把 `SHA256SUMS.txt` 一起附在 Release 里。
+
 ## 字体与许可
 
 - `assets/fonts/JetBrainsMono-Regular.ttf` 是 JetBrains Mono（SIL OFL 1.1），随包附带
